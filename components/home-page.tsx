@@ -1,0 +1,200 @@
+"use client";
+
+import Link from "next/link";
+import { ORDER_STATUS_LABEL, ROLE_LABEL, orderShippable } from "@/lib/format";
+import type { PublicState, SalesOrder } from "@/lib/types";
+import { MachineHome } from "./machine-board";
+import { useStore } from "./shell";
+import { Tag } from "./ui";
+
+const STEPS = ["销售提交", "包装排单", "机器房生产", "仓库入库", "仓库出库"];
+
+function stepState(order: SalesOrder) {
+  if (order.status === "cancelled") return -1;
+  if (order.status === "draft" || order.status === "schedule_rejected") return 0;
+  if (order.status === "pending_schedule") return 1;
+  if (order.status === "in_production" && !order.awaitingInbound) return 2;
+  if (order.awaitingInbound) return 3;
+  if (order.status === "ready_to_deliver" || order.status === "production_done" || order.status === "partial_delivered") return 4;
+  return 5;
+}
+
+function nextMove(state: PublicState, order: SalesOrder) {
+  const role = state.me.activeRole;
+  const wo = state.workOrders.find((item) => item.orderId === order.id && (item.status === "pending" || item.status === "in_progress"));
+  const inbound = state.inbounds.find((item) => item.orderId === order.id && item.status === "pending");
+  if ((role === "sales" || role === "admin") && (order.status === "draft" || order.status === "schedule_rejected")) {
+    return { href: `/orders/${order.id}/edit`, label: "继续编辑" };
+  }
+  if ((role === "packaging" || role === "admin") && (order.status === "pending_schedule" || order.reschedule)) {
+    return { href: `/orders/${order.id}`, label: "去排单" };
+  }
+  if ((role === "machine" || role === "admin") && wo) {
+    return { href: `/production/${wo.id}`, label: wo.status === "pending" ? "去开工" : "去报完工" };
+  }
+  if ((role === "warehouse" || role === "admin") && inbound) {
+    return { href: `/warehouse/inbound/${inbound.id}`, label: "去确认入库" };
+  }
+  if ((role === "warehouse" || role === "admin") && state.outbounds.some((ticket) => ticket.orderId === order.id && ticket.status === "requested")) {
+    return { href: `/orders/${order.id}`, label: "去确认出库" };
+  }
+  if ((role === "sales" || role === "admin") && orderShippable(order) > 0) {
+    return { href: `/orders/${order.id}`, label: "申请发货" };
+  }
+  return { href: `/orders/${order.id}`, label: "查看订单" };
+}
+
+export function HomePage() {
+  const { state, act, busy } = useStore();
+  if (!state) return null;
+  const role = state.me.activeRole;
+  if (role === "machine") return <MachineHome />;
+  const demo = state.orders.find((order) => order.id === "o_demo") || state.orders.find((order) => order.remark.includes("演示"));
+  const pendingSchedule = state.orders.filter((order) => order.status === "pending_schedule" || order.reschedule).length;
+  const producing = state.workOrders.filter((order) => order.status === "pending" || order.status === "in_progress").length;
+  const pendingIn = state.inbounds.filter((ticket) => ticket.status === "pending").length;
+  const pendingOut = state.outbounds.filter((ticket) => ticket.status === "requested").length;
+  const shipped = state.outbounds.filter((ticket) => ticket.status === "shipped").length;
+  const current = demo ? stepState(demo) : 0;
+  const move = demo ? nextMove(state, demo) : null;
+
+  const todos =
+    role === "sales"
+      ? state.orders.filter((order) => ["draft", "schedule_rejected", "partial_delivered", "ready_to_deliver", "production_done"].includes(order.status)).slice(0, 6)
+      : role === "packaging"
+        ? state.orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule)
+        : role === "machine"
+          ? []
+          : role === "warehouse"
+            ? state.orders.filter((order) => state.outbounds.some((ticket) => ticket.orderId === order.id && ticket.status === "requested")).slice(0, 6)
+            : state.orders.filter((order) => !["cancelled", "closed", "fully_delivered"].includes(order.status)).slice(0, 6);
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>{state.me.name}，你好</h1>
+          <p>当前身份是{ROLE_LABEL[role]}。包装确认排单时自动占用库存；机器房报完工不改库存；仓库点收后，本单份额进可出货池，超额进公共库存。</p>
+        </div>
+      </div>
+      {demo ? (
+        <div className="card">
+          <div className="card-hd">
+            <span>
+              演示单 {demo.orderNo} · {demo.customerName}
+            </span>
+            <span>
+              <Tag value={demo.status} label={ORDER_STATUS_LABEL[demo.status]} />
+              {demo.awaitingInbound ? <Tag value="await" label="待入库" /> : null}
+            </span>
+          </div>
+          <div className="card-bd">
+            <div className="steps">
+              {STEPS.map((label, index) => (
+                <div key={label} className={index < current ? "step done" : index === current ? "step on" : "step"}>
+                  <em>{index < current ? "已完成" : index === current ? "当前" : "之后"}</em>
+                  {label}
+                </div>
+              ))}
+            </div>
+            <div className="todo">
+              <span>{demo.remark}</span>
+              {move ? (
+                <Link className="btn btn-primary" href={move.href}>
+                  {move.label}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className="stats">
+        <Link className="stat" href="/schedule">
+          <span>待排单</span>
+          <b>{pendingSchedule}</b>
+        </Link>
+        <Link className="stat" href="/production">
+          <span>待生产</span>
+          <b>{producing}</b>
+        </Link>
+        <Link className="stat" href="/warehouse/inbound">
+          <span>待入库</span>
+          <b>{pendingIn}</b>
+        </Link>
+        <Link className="stat" href="/warehouse/outbound">
+          <span>待出库</span>
+          <b>{pendingOut}</b>
+        </Link>
+        <Link className="stat" href="/orders/shipped">
+          <span>已出库</span>
+          <b>{shipped}</b>
+        </Link>
+      </div>
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-hd">待办</div>
+          <div className="card-bd">
+            {role === "machine" ? (
+              state.workOrders.filter((wo) => wo.status === "pending" || wo.status === "in_progress").length === 0 ? (
+                <div className="empty">没有待生产的单</div>
+              ) : (
+                state.workOrders
+                  .filter((wo) => wo.status === "pending" || wo.status === "in_progress")
+                  .map((wo) => (
+                    <div className="todo" key={wo.id}>
+                      <span>
+                        {wo.woNo} · {wo.orderNo}
+                        {wo.stocking ? " · 备货" : ""}
+                      </span>
+                      <Link href={`/production/${wo.id}`}>处理</Link>
+                    </div>
+                  ))
+              )
+            ) : todos.length === 0 ? (
+              <div className="empty">当前没有待办</div>
+            ) : (
+              todos.map((order) => (
+                <div className="todo" key={order.id}>
+                  <span>
+                    {order.orderNo} {order.customerName} · {order.reschedule ? "再排单" : ORDER_STATUS_LABEL[order.status]}
+                  </span>
+                  <Link href={`/orders/${order.id}`}>打开</Link>
+                </div>
+              ))
+            )}
+            {role === "admin" ? (
+              <div style={{ marginTop: 12 }}>
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm("恢复后会清掉当前操作，回到最初那张待排单。")) return;
+                    act("system.reset", {}, "已恢复演示数据");
+                  }}
+                >
+                  恢复演示数据
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-hd">
+            <span>最新消息</span>
+            <Link href="/notifications">全部</Link>
+          </div>
+          <div className="card-bd">
+            {state.notifications.slice(0, 6).map((note) => (
+              <div className={note.read ? "notice" : "notice unread"} key={note.id}>
+                <b>{note.title}</b>
+                <div className="muted">{note.body}</div>
+              </div>
+            ))}
+            {state.notifications.length === 0 ? <div className="empty">还没有消息</div> : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

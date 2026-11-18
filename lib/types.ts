@@ -1,0 +1,335 @@
+export type Role = "sales" | "packaging" | "machine" | "warehouse" | "admin";
+
+export type OrderStatus =
+  | "draft"
+  | "pending_schedule"
+  | "schedule_rejected"
+  | "ready_to_deliver"
+  | "in_production"
+  | "production_done"
+  | "partial_delivered"
+  | "fully_delivered"
+  | "closed"
+  | "cancelled";
+
+export type WoStatus = "pending" | "in_progress" | "done_pending_inbound" | "completed" | "cancelled";
+export type InboundStatus = "pending" | "confirmed" | "partial" | "rejected";
+export type OutboundStatus = "requested" | "shipped" | "rejected";
+export type ItemType = "variant" | "part";
+export type WarehouseKind = "finished" | "parts";
+
+export interface User {
+  id: string;
+  username: string;
+  password: string;
+  name: string;
+  roles: Role[];
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  address: string;
+  contact: string;
+}
+
+export interface Warehouse {
+  id: string;
+  name: string;
+  kind: WarehouseKind;
+}
+
+export interface Variant {
+  id: string;
+  color: string;
+  weight: number;
+  packQty: number;
+  outerSize: string;
+  stockLower: number;
+  salePrice: number;
+  costPrice: number;
+  image?: string;
+}
+
+export interface ProductPart {
+  partId: string;
+  qty: number;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  warehouseId: string;
+  remark: string;
+  tags: string[];
+  variants: Variant[];
+  bom?: ProductPart[];
+  image?: string;
+  subImages?: string[];
+  updatedAt: string;
+}
+
+export interface Part {
+  id: string;
+  name: string;
+  sku: string;
+  spec: string;
+  unit: string;
+  warehouseId: string;
+  stockLower: number;
+  remark: string;
+  image?: string;
+}
+
+export interface PartIssue {
+  id: string;
+  partId: string;
+  sku: string;
+  name: string;
+  unit: string;
+  warehouseId: string;
+  qty: number;
+}
+
+export interface StockRow {
+  id: string;
+  itemType: ItemType;
+  itemId: string;
+  productId?: string;
+  warehouseId: string;
+  onHand: number;
+  reserved: number;
+}
+
+export interface OrderLine {
+  id: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  sku: string;
+  color: string;
+  packQty: number;
+  boxCount: number;
+  unitPrice: number;
+  weight: number;
+  outerSize: string;
+  warehouseId: string;
+  remark: string;
+  qtyFromStock: number;
+  qtyToProduce: number;
+  reservedRemaining: number;
+  orderPool: number;
+  deliveredQty: number;
+  producedQty: number;
+  receivedForOrder: number;
+  receivedExcess: number;
+}
+
+export interface OrderEvent {
+  at: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+export interface SalesOrder {
+  id: string;
+  orderNo: string;
+  customerId: string;
+  customerName: string;
+  contact: string;
+  address: string;
+  orderDate: string;
+  planDate: string;
+  status: OrderStatus;
+  awaitingInbound: boolean;
+  shortageNote: string;
+  remark: string;
+  creatorId: string;
+  creatorName: string;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt?: string;
+  lines: OrderLine[];
+  partIssues?: PartIssue[];
+  partMakes?: PartIssue[];
+  events: OrderEvent[];
+  rejectedReason?: string;
+  rejectedBy?: string;
+  rejectedAt?: string;
+  scheduleBy?: string;
+  scheduleAt?: string;
+  scheduleNote?: string;
+  reschedule?: boolean;
+  cancelledBy?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+}
+
+export interface WoLine {
+  id: string;
+  orderLineId: string;
+  productId: string;
+  variantId: string;
+  productName: string;
+  sku: string;
+  color: string;
+  packQty: number;
+  qtyToProduce: number;
+  qtyForOrder: number;
+  qtyExcess: number;
+  qtyCompleted: number;
+  warehouseId: string;
+}
+
+export interface WorkOrder {
+  id: string;
+  woNo: string;
+  orderId: string;
+  orderNo: string;
+  status: WoStatus;
+  stocking: boolean;
+  lines: WoLine[];
+  createdAt: string;
+  startedAt?: string;
+  startedBy?: string;
+  completedAt?: string;
+  completedBy?: string;
+  completeNote?: string;
+  cancelledAt?: string;
+}
+
+export interface InboundLine {
+  id: string;
+  itemType: ItemType;
+  itemId: string;
+  productId?: string;
+  name: string;
+  spec: string;
+  unit: string;
+  warehouseId: string;
+  forOrderQty: number;
+  excessQty: number;
+  actualForOrder?: number;
+  actualExcess?: number;
+  orderLineId?: string;
+  woLineId?: string;
+}
+
+export interface InboundTicket {
+  id: string;
+  ticketNo: string;
+  source: "production" | "part" | "pack";
+  status: InboundStatus;
+  woId?: string;
+  woNo?: string;
+  orderId?: string;
+  orderNo?: string;
+  lines: InboundLine[];
+  createdAt: string;
+  createdBy: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  reason?: string;
+}
+
+export interface OutboundLine {
+  id: string;
+  orderLineId: string;
+  name: string;
+  color: string;
+  unit: string;
+  qty: number;
+  fromReserved?: number;
+  fromPool?: number;
+}
+
+export interface OutboundTicket {
+  id: string;
+  ticketNo: string;
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  address: string;
+  status: OutboundStatus;
+  lines: OutboundLine[];
+  note: string;
+  requestedAt: string;
+  requestedBy: string;
+  requestedByName: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  confirmedByName?: string;
+}
+
+export interface LedgerEntry {
+  id: string;
+  at: string;
+  type: "inbound" | "outbound" | "adjust" | "reserve" | "release";
+  itemType: ItemType;
+  itemId: string;
+  warehouseId: string;
+  deltaOnHand: number;
+  deltaReserved: number;
+  refType: string;
+  refId: string;
+  actor: string;
+  note: string;
+}
+
+export interface Notification {
+  id: string;
+  roles: Role[];
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  readBy: string[];
+}
+
+export interface DB {
+  version: number;
+  users: User[];
+  customers: Customer[];
+  warehouses: Warehouse[];
+  products: Product[];
+  parts: Part[];
+  stocks: StockRow[];
+  orders: SalesOrder[];
+  workOrders: WorkOrder[];
+  inbounds: InboundTicket[];
+  outbounds: OutboundTicket[];
+  ledger: LedgerEntry[];
+  notifications: Notification[];
+  seq: Record<string, Record<string, number>>;
+}
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  name: string;
+  roles: Role[];
+  activeRole: Role;
+}
+
+export interface PublicNotification extends Notification {
+  read: boolean;
+}
+
+export interface PublicState {
+  me: SessionUser;
+  customers: Customer[];
+  warehouses: Warehouse[];
+  products: Product[];
+  parts: Part[];
+  stocks: StockRow[];
+  orders: SalesOrder[];
+  workOrders: WorkOrder[];
+  inbounds: InboundTicket[];
+  outbounds: OutboundTicket[];
+  ledger: LedgerEntry[];
+  notifications: PublicNotification[];
+  unread: number;
+}

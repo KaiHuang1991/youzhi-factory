@@ -1,0 +1,227 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { can, deliveredAmount, fmtTime, money, orderAmount, shipBucket, shipLabel } from "@/lib/format";
+import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
+import { FilterPanel, salesFilterFields } from "./filter-panel";
+import { ListFoot, pageOf } from "./list-page";
+import { useStore } from "./shell";
+import { PageHeader } from "./ui";
+
+const FILTERS = [
+  { id: "open", label: "未完成" },
+  { id: "all", label: "全部" },
+  { id: "draft", label: "草稿" },
+  { id: "pending_schedule", label: "待排单" },
+  { id: "producing", label: "生产中" },
+  { id: "ship", label: "待出库" },
+  { id: "done", label: "已交付" },
+];
+
+export function OrdersPage() {
+  const { state } = useStore();
+  const router = useRouter();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  if (!state) return null;
+  const role = state.me.activeRole;
+  const chosen = filter ?? (role === "warehouse" ? "ship" : role === "packaging" ? "pending_schedule" : "open");
+  const hints = {
+    customers: unique(state.orders.map((order) => order.customerName)),
+    products: unique(state.products.map((product) => `${product.sku} ${product.name}`)),
+    colors: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))),
+    sales: unique(state.orders.map((order) => order.creatorName)),
+  };
+  const rows = state.orders.filter((order) => {
+    if (!salesOrderMatch(order, values)) return false;
+    if (chosen === "all") return true;
+    if (chosen === "draft") return order.status === "draft";
+    if (chosen === "pending_schedule") return order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule);
+    if (chosen === "producing") return order.status === "in_production";
+    if (chosen === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
+    if (chosen === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+    const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+    return order.status !== "cancelled" && !settled;
+  });
+  const view = pageOf(rows, page);
+
+  return (
+    <div>
+      <PageHeader title="销售单" desc="单号按 YZ + 日期 + 当日流水。交付数量不会超过订单需求。" extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null} />
+      <FilterPanel
+        idPrefix="orders"
+        fields={salesFilterFields(hints)}
+        values={values}
+        onChange={(key, value) => {
+          setValues((current) => ({ ...current, [key]: value }));
+          setPage(1);
+        }}
+        onClear={() => {
+          setValues({});
+          setPage(1);
+        }}
+      />
+      <div className="toolbar">
+        <div className="filters">
+          {FILTERS.map((item) => (
+            <button key={item.id} className={chosen === item.id ? "chip on" : "chip"} type="button" onClick={() => { setFilter(item.id); setPage(1); }}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="card">
+        <div className="table-wrap">
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>单号</th>
+                <th>客户名称</th>
+                <th>日期</th>
+                <th className="num">合同金额</th>
+                <th className="num">已送货</th>
+                <th className="num">未收款</th>
+                <th className="num">已收款</th>
+                <th>收款状态</th>
+                <th>送货状态</th>
+                <th>制单人</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.slice.map((order) => {
+                const contract = orderAmount(order);
+                const sent = deliveredAmount(order);
+                const received = 0;
+                const unpaid = Math.max(0, contract - received);
+                const pay = received <= 0 || contract <= 0 ? "none" : received + 0.001 >= contract ? "full" : "partial";
+                const ship = shipBucket(order);
+                return (
+                  <tr key={order.id} className="click" onClick={() => router.push(`/orders/${order.id}`)}>
+                    <td className="strong">{order.orderNo}</td>
+                    <td>{order.customerName}</td>
+                    <td>{order.orderDate}</td>
+                    <td className="num">{money(contract)}</td>
+                    <td className="num">{money(sent)}</td>
+                    <td className="num">{money(unpaid)}</td>
+                    <td className="num">{money(received)}</td>
+                    <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{pay === "full" ? "全部收款" : pay === "partial" ? "部分收款" : "未收款"}</td>
+                    <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
+                    <td>{order.creatorName}</td>
+                    <td>
+                      <Link href={`/orders/${order.id}`}>查看</Link>
+                    </td>
+                  </tr>
+                );
+              })}
+              {view.total === 0 ? (
+                <tr>
+                  <td colSpan={11}>
+                    <div className="empty">没有符合条件的销售单</div>
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
+      </div>
+    </div>
+  );
+}
+
+export function ShippedPage() {
+  const { state } = useStore();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
+  if (!state) return null;
+  const rows = state.outbounds
+    .filter((ticket) => ticket.status === "shipped")
+    .filter((ticket) => {
+      const order = state.orders.find((item) => item.id === ticket.orderId);
+      if (!textHit(ticket.ticketNo, queryOf(values, "ticketNo"))) return false;
+      if (!textHit(ticket.orderNo, queryOf(values, "orderNo"))) return false;
+      if (!textHit(ticket.customerName, queryOf(values, "customer"))) return false;
+      if (!textHit(order?.contact, queryOf(values, "phone"))) return false;
+      if (!textHit(order?.address, queryOf(values, "address"))) return false;
+      if (!dateHit(ticket.confirmedAt || ticket.requestedAt, values.from || "", values.to || "")) return false;
+      const product = queryOf(values, "product");
+      if (product && !ticket.lines.some((line) => line.name.toLowerCase().includes(product))) return false;
+      const color = queryOf(values, "color");
+      if (color && !ticket.lines.some((line) => line.color.toLowerCase().includes(color))) return false;
+      return true;
+    })
+    .sort((a, b) => (b.confirmedAt || b.requestedAt).localeCompare(a.confirmedAt || a.requestedAt));
+  const view = pageOf(rows, page);
+
+  return (
+    <div>
+      <PageHeader title="已出库" desc="仓库确认送货之后的记录。这里只查看，不改库存。" />
+      <FilterPanel
+        idPrefix="shipped"
+        fields={[
+          { type: "text", key: "ticketNo", label: "出库单", placeholder: "请输入出库单号" },
+          { type: "text", key: "orderNo", label: "销售单", placeholder: "请输入销售单号" },
+          { type: "text", key: "customer", label: "客户", placeholder: "请输入客户名" },
+          { type: "text", key: "phone", label: "电话号码", placeholder: "请输入电话" },
+          { type: "dates", from: "from", to: "to", label: "送货日期" },
+          { type: "text", key: "product", label: "产品", placeholder: "请输入产品" },
+          { type: "text", key: "color", label: "颜色", placeholder: "请输入颜色" },
+          { type: "text", key: "address", label: "送货地址", placeholder: "请输入送货地址" },
+        ]}
+        values={values}
+        onChange={(key, value) => {
+          setValues((current) => ({ ...current, [key]: value }));
+          setPage(1);
+        }}
+        onClear={() => {
+          setValues({});
+          setPage(1);
+        }}
+      />
+      <div className="card">
+        <div className="table-wrap">
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>出库单</th>
+                <th>销售单</th>
+                <th>客户</th>
+                <th>明细</th>
+                <th className="num">箱数</th>
+                <th>确认人</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.slice.map((ticket) => (
+                <tr key={ticket.id}>
+                  <td className="strong">{ticket.ticketNo}</td>
+                  <td>
+                    <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
+                  </td>
+                  <td>{ticket.customerName}</td>
+                  <td>{ticket.lines.map((line) => `${line.color} ${line.qty}${line.unit}`).join("，") || "—"}</td>
+                  <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
+                  <td>{ticket.confirmedByName || "—"}</td>
+                  <td>{fmtTime(ticket.confirmedAt || ticket.requestedAt)}</td>
+                </tr>
+              ))}
+              {view.total === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="empty">{filtering(values) ? "没有符合条件的出库单" : "还没有已出库的送货单"}</div>
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
+      </div>
+    </div>
+  );
+}

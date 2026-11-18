@@ -1,0 +1,301 @@
+import type { OrderLine, OrderStatus, OutboundStatus, InboundStatus, Role, SalesOrder, WoStatus } from "./types";
+
+export const COMPANY = "浙江佑智母婴用品有限公司";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  sales: "销售",
+  packaging: "产品包装",
+  machine: "机器房",
+  warehouse: "仓库",
+  admin: "管理员",
+};
+
+export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  draft: "草稿",
+  pending_schedule: "待排单",
+  schedule_rejected: "排单驳回",
+  ready_to_deliver: "待交付",
+  in_production: "生产中",
+  production_done: "生产完成",
+  partial_delivered: "部分交付",
+  fully_delivered: "全部交付",
+  closed: "已关闭",
+  cancelled: "已取消",
+};
+
+export const WO_STATUS_LABEL: Record<WoStatus, string> = {
+  pending: "待开工",
+  in_progress: "生产中",
+  done_pending_inbound: "待入库",
+  completed: "已完成",
+  cancelled: "已取消",
+};
+
+export const INBOUND_STATUS_LABEL: Record<InboundStatus, string> = {
+  pending: "待确认",
+  confirmed: "已入库",
+  partial: "部分入库",
+  rejected: "已拒收",
+};
+
+export const OUTBOUND_STATUS_LABEL: Record<OutboundStatus, string> = {
+  requested: "待出库",
+  shipped: "已送货",
+  rejected: "已驳回",
+};
+
+export const LEDGER_LABEL: Record<string, string> = {
+  inbound: "入库",
+  outbound: "出库",
+  adjust: "调整",
+  reserve: "占用",
+  release: "释放占用",
+};
+
+export const COLOR_HEX: Record<string, string> = {
+  混装: "linear-gradient(135deg,#ffb6c1,#8ec5ff 55%,#b7eb8f)",
+  粉色: "#ff9cbe",
+  蓝色: "#69b1ff",
+  绿色: "#73d13d",
+  白色: "#f7f7f7",
+  透明: "#e6f4ff",
+  黄色: "#ffd666",
+  紫色: "#b37feb",
+  米色: "#f0d9b5",
+  红色: "#ff7875",
+};
+
+export function can(role: Role, roles: Role[]) {
+  return role === "admin" || roles.includes(role);
+}
+
+export function matchesQuery(query: string, ...parts: Array<string | number | undefined | null>) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return parts.some((part) => String(part ?? "").toLowerCase().includes(q));
+}
+
+export function shanghaiDay(d = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function shanghaiStamp(d = new Date()) {
+  return shanghaiDay(d).replace(/-/g, "");
+}
+
+export function fmtTime(iso?: string) {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+export function fmtDay(isoOrDay?: string) {
+  if (!isoOrDay) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDay)) return isoOrDay;
+  return shanghaiDay(new Date(isoOrDay));
+}
+
+export function money(n: number) {
+  const v = Math.round((n + Number.EPSILON) * 100) / 100;
+  return (
+    "¥" +
+    v.toLocaleString("zh-CN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  );
+}
+
+export function linePieces(line: Pick<OrderLine, "boxCount" | "packQty">) {
+  return line.boxCount * line.packQty;
+}
+
+export function lineAmount(line: Pick<OrderLine, "boxCount" | "packQty" | "unitPrice">) {
+  return linePieces(line) * line.unitPrice;
+}
+
+export function orderAmount(order: Pick<SalesOrder, "lines">) {
+  return order.lines.reduce((sum, line) => sum + lineAmount(line), 0);
+}
+
+export function deliveredAmount(order: Pick<SalesOrder, "lines">) {
+  return order.lines.reduce((sum, line) => sum + line.deliveredQty * line.packQty * line.unitPrice, 0);
+}
+
+export function sumBoxes(order: Pick<SalesOrder, "lines">, key: "boxCount" | "deliveredQty") {
+  return order.lines.reduce((sum, line) => sum + line[key], 0);
+}
+
+export function shipBucket(order: Pick<SalesOrder, "lines">) {
+  const need = sumBoxes(order, "boxCount");
+  const sent = sumBoxes(order, "deliveredQty");
+  if (sent <= 0) return "none";
+  if (sent > need) return "over";
+  if (need > 0 && sent >= need) return "full";
+  return "partial";
+}
+
+export function shipLabel(order: Pick<SalesOrder, "lines">) {
+  const bucket = shipBucket(order);
+  if (bucket === "over") return "超发货";
+  if (bucket === "full") return "全部送货";
+  if (bucket === "partial") return "部分送货";
+  return "未送货";
+}
+
+export function isoDay(value?: string) {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return shanghaiDay(new Date(value));
+}
+
+export function lineShortfall(line: Pick<OrderLine, "boxCount" | "qtyFromStock">) {
+  return line.boxCount - line.qtyFromStock;
+}
+
+export function lineUncovered(line: Pick<OrderLine, "boxCount" | "deliveredQty" | "reservedRemaining" | "orderPool">, openForOrder = 0) {
+  return Math.max(0, line.boxCount - line.deliveredQty - line.reservedRemaining - line.orderPool - Math.max(0, openForOrder));
+}
+
+export function openForOrderQty(
+  workOrders: { orderId: string; status: string; lines: { orderLineId: string; qtyForOrder: number }[] }[],
+  orderId: string,
+  lineId: string,
+) {
+  let qty = 0;
+  for (const wo of workOrders) {
+    if (wo.orderId !== orderId || wo.status === "cancelled" || wo.status === "completed") continue;
+    for (const line of wo.lines) {
+      if (line.orderLineId === lineId) qty += line.qtyForOrder;
+    }
+  }
+  return qty;
+}
+
+export function lineExcess(line: Pick<OrderLine, "boxCount" | "qtyFromStock" | "qtyToProduce">) {
+  return Math.max(0, line.qtyToProduce - lineShortfall(line));
+}
+
+export function lineForOrder(line: Pick<OrderLine, "boxCount" | "qtyFromStock" | "qtyToProduce">) {
+  return line.qtyToProduce - lineExcess(line);
+}
+
+export function scheduleApplied(status: OrderStatus) {
+  return !["draft", "pending_schedule", "schedule_rejected", "cancelled"].includes(status);
+}
+
+export function lineShippable(line: OrderLine) {
+  const demandLeft = line.boxCount - line.deliveredQty;
+  const ready = line.reservedRemaining + line.orderPool;
+  return Math.max(0, Math.min(demandLeft, ready));
+}
+
+export function orderShippable(order: SalesOrder) {
+  if (!["ready_to_deliver", "in_production", "production_done", "partial_delivered"].includes(order.status)) {
+    return 0;
+  }
+  return order.lines.reduce((sum, line) => sum + lineShippable(line), 0);
+}
+
+export function availOf(onHand: number, reserved: number) {
+  return onHand - reserved;
+}
+
+export function colorFill(color: string) {
+  return COLOR_HEX[color] || "#d9d9d9";
+}
+
+export interface NavItem {
+  href: string;
+  label: string;
+  group: string;
+}
+
+const NAV: Record<Role, NavItem[]> = {
+  sales: [
+    { href: "/", label: "工作台", group: "业务" },
+    { href: "/orders", label: "销售单", group: "业务" },
+    { href: "/orders/shipped", label: "已出库", group: "业务" },
+    { href: "/products", label: "产品", group: "资料" },
+    { href: "/notifications", label: "消息", group: "消息" },
+  ],
+  packaging: [
+    { href: "/", label: "工作台", group: "业务" },
+    { href: "/schedule", label: "排单", group: "业务" },
+    { href: "/orders", label: "销售单", group: "业务" },
+    { href: "/production", label: "生产单", group: "生产" },
+    { href: "/parts/stock", label: "配件库存", group: "配件" },
+    { href: "/parts", label: "配件档案", group: "配件" },
+    { href: "/warehouse/stock", label: "成品库存", group: "仓储" },
+    { href: "/warehouse/reservations", label: "占用中", group: "仓储" },
+    { href: "/notifications", label: "消息", group: "消息" },
+  ],
+  machine: [
+    { href: "/", label: "工作台", group: "生产" },
+    { href: "/production/queue", label: "待生产", group: "生产" },
+    { href: "/production/doing", label: "生产中", group: "生产" },
+    { href: "/production/inbound", label: "待入库", group: "生产" },
+    { href: "/production/finished", label: "入库完成", group: "生产" },
+    { href: "/production", label: "生产单", group: "生产" },
+    { href: "/parts/inbound", label: "配件入库", group: "配件" },
+    { href: "/parts/stock", label: "配件库存", group: "配件" },
+    { href: "/parts", label: "配件档案", group: "配件" },
+    { href: "/notifications", label: "消息", group: "消息" },
+  ],
+  warehouse: [
+    { href: "/", label: "工作台", group: "业务" },
+    { href: "/warehouse/inbound", label: "包装入库", group: "仓储" },
+    { href: "/warehouse/outbound", label: "出库送货", group: "仓储" },
+    { href: "/warehouse/stock", label: "库存查询", group: "仓储" },
+    { href: "/warehouse/reservations", label: "占用中", group: "仓储" },
+    { href: "/products", label: "产品", group: "资料" },
+    { href: "/orders", label: "销售单", group: "业务" },
+    { href: "/production", label: "生产单", group: "生产" },
+    { href: "/notifications", label: "消息", group: "消息" },
+  ],
+  admin: [],
+};
+
+export function seesPartQty(role: Role) {
+  return role === "admin" || role === "packaging" || role === "machine";
+}
+
+export function navFor(role: Role): NavItem[] {
+  if (role === "admin") {
+    const seen = new Set<string>();
+    const merged: NavItem[] = [];
+    for (const roleKey of ["sales", "packaging", "machine", "warehouse"] as Role[]) {
+      for (const item of NAV[roleKey]) {
+        if (seen.has(item.href)) continue;
+        seen.add(item.href);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }
+  return NAV[role];
+}
+
+export function groupNav(items: NavItem[]) {
+  const groups: { name: string; items: NavItem[] }[] = [];
+  for (const item of items) {
+    let group = groups.find((g) => g.name === item.group);
+    if (!group) {
+      group = { name: item.group, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
