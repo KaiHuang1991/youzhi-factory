@@ -1,0 +1,3966 @@
+{
+  "version": 1,
+  "users": [
+    {
+      "id": "u_sales",
+      "username": "sales",
+      "password": "123456",
+      "name": "黄佳萍",
+      "roles": [
+        "sales"
+      ]
+    },
+    {
+      "id": "u_pack",
+      "username": "pack",
+      "password": "123456",
+      "name": "林包装",
+      "roles": [
+        "packaging"
+      ]
+    },
+    {
+      "id": "u_machine",
+      "username": "machine",
+      "password": "123456",
+      "name": "周机修",
+      "roles": [
+        "machine"
+      ]
+    },
+    {
+      "id": "u_wh",
+      "username": "warehouse",
+      "password": "123456",
+      "name": "陈仓管",
+      "roles": [
+        "warehouse"
+      ]
+    },
+    {
+      "id": "u_admin",
+      "username": "admin",
+      "password": "123456",
+      "name": "系统管理员",
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "id": "u_lead",
+      "username": "lead",
+      "password": "123456",
+      "name": "李主管",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine",
+        "warehouse"
+      ]
+    }
+  ],
+  "customers": [
+    {
+      "id": "c_le",
+      "name": "乐嘉",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "contact": "韩先生 13800001111"
+    },
+    {
+      "id": "c_cai",
+      "name": "蔡合成",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "contact": "蔡先生 13900002222"
+    },
+    {
+      "id": "c_wen",
+      "name": "闻莺贸易",
+      "address": "金华市婺城区双龙南街 18 号",
+      "contact": "闻小姐 13700003333"
+    }
+  ],
+  "warehouses": [
+    {
+      "id": "wh_fg",
+      "name": "成品仓库",
+      "kind": "finished"
+    },
+    {
+      "id": "wh_pt",
+      "name": "配件仓库",
+      "kind": "parts"
+    }
+  ],
+  "products": [
+    {
+      "id": "p_ab8005",
+      "name": "大扣宽口奶瓶3件套",
+      "sku": "AB-8005",
+      "category": "奶瓶套装",
+      "warehouseId": "wh_fg",
+      "remark": "义乌常规出口款，含奶瓶、奶嘴、防尘盖。",
+      "tags": [
+        "爆款"
+      ],
+      "variants": [
+        {
+          "id": "v_ab_mix",
+          "color": "混装",
+          "weight": 8.6,
+          "packQty": 120,
+          "outerSize": "52×38×42cm",
+          "stockLower": 4,
+          "salePrice": 2.8,
+          "costPrice": 1.9
+        },
+        {
+          "id": "v_ab_pink",
+          "color": "粉色",
+          "weight": 8.4,
+          "packQty": 120,
+          "outerSize": "52×38×42cm",
+          "stockLower": 3,
+          "salePrice": 2.8,
+          "costPrice": 1.9,
+          "image": "/product-images/28c1d3acbdac-826f9c3b.jpg?v=1794971326561"
+        },
+        {
+          "id": "v_ab_blue",
+          "color": "蓝色",
+          "weight": 8.4,
+          "packQty": 120,
+          "outerSize": "52×38×42cm",
+          "stockLower": 3,
+          "salePrice": 2.8,
+          "costPrice": 1.9
+        },
+        {
+          "id": "v_ab_green",
+          "color": "绿色",
+          "weight": 9.2,
+          "packQty": 144,
+          "outerSize": "56×40×44cm",
+          "stockLower": 2,
+          "salePrice": 2.6,
+          "costPrice": 1.7
+        }
+      ],
+      "updatedAt": "2026-11-18T07:34:55.987Z",
+      "bom": [
+        {
+          "partId": "part_sheet_001",
+          "qty": 1
+        }
+      ],
+      "image": "/product-images/28c1d3acbdac.jpg?v=1794971233261"
+    },
+    {
+      "id": "p_bl240",
+      "name": "宽口玻璃奶瓶 240ml",
+      "sku": "BL-240",
+      "category": "玻璃奶瓶",
+      "warehouseId": "wh_fg",
+      "remark": "",
+      "tags": [
+        "新品"
+      ],
+      "variants": [
+        {
+          "id": "v_bl_clear",
+          "color": "透明",
+          "weight": 6.2,
+          "packQty": 40,
+          "outerSize": "48×32×28cm",
+          "stockLower": 4,
+          "salePrice": 8.5,
+          "costPrice": 5.4
+        },
+        {
+          "id": "v_bl_pink",
+          "color": "粉色",
+          "weight": 6.2,
+          "packQty": 40,
+          "outerSize": "48×32×28cm",
+          "stockLower": 2,
+          "salePrice": 8.5,
+          "costPrice": 5.4
+        }
+      ],
+      "updatedAt": "2026-11-11T10:42:04.638Z"
+    },
+    {
+      "id": "p_st300",
+      "name": "重力球吸管学饮杯",
+      "sku": "ST-300",
+      "category": "学饮杯",
+      "warehouseId": "wh_fg",
+      "remark": "",
+      "tags": [],
+      "variants": [
+        {
+          "id": "v_st_yellow",
+          "color": "黄色",
+          "weight": 7.1,
+          "packQty": 60,
+          "outerSize": "50×34×36cm",
+          "stockLower": 5,
+          "salePrice": 4.2,
+          "costPrice": 2.6
+        },
+        {
+          "id": "v_st_green",
+          "color": "绿色",
+          "weight": 7.1,
+          "packQty": 60,
+          "outerSize": "50×34×36cm",
+          "stockLower": 2,
+          "salePrice": 4.2,
+          "costPrice": 2.6
+        }
+      ],
+      "updatedAt": "2026-11-11T10:42:04.638Z"
+    }
+  ],
+  "parts": [
+    {
+      "id": "part_sheet_001",
+      "name": "组合把",
+      "sku": "PJ-001",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_002",
+      "name": "组合把",
+      "sku": "PJ-002",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_003",
+      "name": "组合把",
+      "sku": "PJ-003",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_004",
+      "name": "组合把",
+      "sku": "PJ-004",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_005",
+      "name": "大小双把",
+      "sku": "PJ-005",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_006",
+      "name": "大小双把",
+      "sku": "PJ-006",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_007",
+      "name": "大小双把",
+      "sku": "PJ-007",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_008",
+      "name": "大小双把",
+      "sku": "PJ-008",
+      "spec": "红色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_009",
+      "name": "大小双彩盖",
+      "sku": "PJ-009",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_010",
+      "name": "大小双彩盖",
+      "sku": "PJ-010",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_011",
+      "name": "大小双彩盖",
+      "sku": "PJ-011",
+      "spec": "红色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_012",
+      "name": "大小元彩盖",
+      "sku": "PJ-012",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_013",
+      "name": "大小元彩盖",
+      "sku": "PJ-013",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_014",
+      "name": "大小元彩盖",
+      "sku": "PJ-014",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_015",
+      "name": "差白盖",
+      "sku": "PJ-015",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_016",
+      "name": "差白盖",
+      "sku": "PJ-016",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_017",
+      "name": "厚螺牙",
+      "sku": "PJ-017",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_018",
+      "name": "厚螺牙",
+      "sku": "PJ-018",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_019",
+      "name": "厚螺牙",
+      "sku": "PJ-019",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_020",
+      "name": "厚螺牙",
+      "sku": "PJ-020",
+      "spec": "浅橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_021",
+      "name": "厚螺牙",
+      "sku": "PJ-021",
+      "spec": "深绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 14"
+    },
+    {
+      "id": "part_sheet_022",
+      "name": "厚螺牙",
+      "sku": "PJ-022",
+      "spec": "尖盖粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 14"
+    },
+    {
+      "id": "part_sheet_023",
+      "name": "厚螺牙",
+      "sku": "PJ-023",
+      "spec": "大肚瓶新把蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 14"
+    },
+    {
+      "id": "part_sheet_024",
+      "name": "厚螺牙",
+      "sku": "PJ-024",
+      "spec": "深粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 14"
+    },
+    {
+      "id": "part_sheet_025",
+      "name": "001 防尘盖",
+      "sku": "PJ-025",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_026",
+      "name": "001 防尘盖",
+      "sku": "PJ-026",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_027",
+      "name": "001 防尘盖",
+      "sku": "PJ-027",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_028",
+      "name": "001 防尘盖",
+      "sku": "PJ-028",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_029",
+      "name": "001 防尘盖",
+      "sku": "PJ-029",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_030",
+      "name": "尖盖",
+      "sku": "PJ-030",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_031",
+      "name": "尖盖",
+      "sku": "PJ-031",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_032",
+      "name": "尖盖",
+      "sku": "PJ-032",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_033",
+      "name": "尖盖",
+      "sku": "PJ-033",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_034",
+      "name": "尖盖",
+      "sku": "PJ-034",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_035",
+      "name": "粉格小盖",
+      "sku": "PJ-035",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_036",
+      "name": "粉格小盖",
+      "sku": "PJ-036",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_037",
+      "name": "粉格小盖",
+      "sku": "PJ-037",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_038",
+      "name": "粉格小盖",
+      "sku": "PJ-038",
+      "spec": "白色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_039",
+      "name": "粉格大盖",
+      "sku": "PJ-039",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_040",
+      "name": "喇叭盖",
+      "sku": "PJ-040",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_041",
+      "name": "喇叭盖",
+      "sku": "PJ-041",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_042",
+      "name": "喇叭盖",
+      "sku": "PJ-042",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_043",
+      "name": "喇叭盖",
+      "sku": "PJ-043",
+      "spec": "白色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_044",
+      "name": "粉格",
+      "sku": "PJ-044",
+      "spec": "半透明粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_045",
+      "name": "粉格",
+      "sku": "PJ-045",
+      "spec": "半透明蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_046",
+      "name": "粉格",
+      "sku": "PJ-046",
+      "spec": "半透明绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_047",
+      "name": "粉格",
+      "sku": "PJ-047",
+      "spec": "半透明黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_048",
+      "name": "半透明粉格",
+      "sku": "PJ-048",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": ""
+    },
+    {
+      "id": "part_sheet_049",
+      "name": "实色粉格",
+      "sku": "PJ-049",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_050",
+      "name": "实色粉格",
+      "sku": "PJ-050",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_051",
+      "name": "实色粉格",
+      "sku": "PJ-051",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_052",
+      "name": "美好世纪粉格",
+      "sku": "PJ-052",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_053",
+      "name": "美好世纪粉格",
+      "sku": "PJ-053",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_054",
+      "name": "印花粉格",
+      "sku": "PJ-054",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_055",
+      "name": "印花粉格",
+      "sku": "PJ-055",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_056",
+      "name": "印花粉格",
+      "sku": "PJ-056",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_057",
+      "name": "印花粉格",
+      "sku": "PJ-057",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_058",
+      "name": "单层粉格盖",
+      "sku": "PJ-058",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_059",
+      "name": "单层粉格盖",
+      "sku": "PJ-059",
+      "spec": "单层粉格",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_060",
+      "name": "大小扣底",
+      "sku": "PJ-060",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_061",
+      "name": "大小扣底",
+      "sku": "PJ-061",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_062",
+      "name": "0816扣底",
+      "sku": "PJ-062",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_063",
+      "name": "0816扣底",
+      "sku": "PJ-063",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_064",
+      "name": "感温底",
+      "sku": "PJ-064",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_065",
+      "name": "感温底",
+      "sku": "PJ-065",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_066",
+      "name": "大肚瓶扣底",
+      "sku": "PJ-066",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_067",
+      "name": "大肚瓶扣底",
+      "sku": "PJ-067",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_068",
+      "name": "大肚瓶新把",
+      "sku": "PJ-068",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_069",
+      "name": "大肚瓶新把",
+      "sku": "PJ-069",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_070",
+      "name": "大肚瓶新把",
+      "sku": "PJ-070",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_071",
+      "name": "大肚瓶新把",
+      "sku": "PJ-071",
+      "spec": "深绿",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 42"
+    },
+    {
+      "id": "part_sheet_072",
+      "name": "大肚瓶新把",
+      "sku": "PJ-072",
+      "spec": "深粉",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 42"
+    },
+    {
+      "id": "part_sheet_073",
+      "name": "119螺牙",
+      "sku": "PJ-073",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_074",
+      "name": "119螺牙",
+      "sku": "PJ-074",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_075",
+      "name": "119把手",
+      "sku": "PJ-075",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_076",
+      "name": "119把手",
+      "sku": "PJ-076",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_077",
+      "name": "119防尘盖",
+      "sku": "PJ-077",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_078",
+      "name": "0815螺牙",
+      "sku": "PJ-078",
+      "spec": "粉色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_079",
+      "name": "0815螺牙",
+      "sku": "PJ-079",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 1"
+    },
+    {
+      "id": "part_sheet_080",
+      "name": "0815防尘盖",
+      "sku": "PJ-080",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_081",
+      "name": "805带把螺牙",
+      "sku": "PJ-081",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_082",
+      "name": "805带把螺牙",
+      "sku": "PJ-082",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_083",
+      "name": "805带把螺牙",
+      "sku": "PJ-083",
+      "spec": "白色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_084",
+      "name": "805带把螺牙",
+      "sku": "PJ-084",
+      "spec": "实色蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 51"
+    },
+    {
+      "id": "part_sheet_085",
+      "name": "805带把螺牙",
+      "sku": "PJ-085",
+      "spec": "实色绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 51"
+    },
+    {
+      "id": "part_sheet_086",
+      "name": "805把手",
+      "sku": "PJ-086",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_087",
+      "name": "805把手",
+      "sku": "PJ-087",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_088",
+      "name": "805把手",
+      "sku": "PJ-088",
+      "spec": "实色蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 51"
+    },
+    {
+      "id": "part_sheet_089",
+      "name": "805把手",
+      "sku": "PJ-089",
+      "spec": "实色绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 51"
+    },
+    {
+      "id": "part_sheet_090",
+      "name": "805带把防尘盖",
+      "sku": "PJ-090",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_091",
+      "name": "805新款螺牙",
+      "sku": "PJ-091",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_092",
+      "name": "805新款螺牙",
+      "sku": "PJ-092",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_093",
+      "name": "805新款把手",
+      "sku": "PJ-093",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_094",
+      "name": "805新款把手",
+      "sku": "PJ-094",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_095",
+      "name": "805新款防尘盖",
+      "sku": "PJ-095",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_096",
+      "name": "805新款防尘盖",
+      "sku": "PJ-096",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_097",
+      "name": "805不带把螺牙",
+      "sku": "PJ-097",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_098",
+      "name": "805不带把螺牙",
+      "sku": "PJ-098",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_099",
+      "name": "805不带把防尘盖",
+      "sku": "PJ-099",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_100",
+      "name": "805不带把防尘盖",
+      "sku": "PJ-100",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_101",
+      "name": "薄螺牙",
+      "sku": "PJ-101",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_102",
+      "name": "薄螺牙",
+      "sku": "PJ-102",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_103",
+      "name": "薄螺牙",
+      "sku": "PJ-103",
+      "spec": "白色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_104",
+      "name": "薄螺牙",
+      "sku": "PJ-104",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_105",
+      "name": "薄螺牙",
+      "sku": "PJ-105",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_106",
+      "name": "彩色小昔米把手",
+      "sku": "PJ-106",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_107",
+      "name": "彩色小昔米把手",
+      "sku": "PJ-107",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_108",
+      "name": "彩色小昔米把手",
+      "sku": "PJ-108",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_109",
+      "name": "彩色小昔米把手",
+      "sku": "PJ-109",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 12"
+    },
+    {
+      "id": "part_sheet_110",
+      "name": "小昔米把手",
+      "sku": "PJ-110",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_111",
+      "name": "小昔米把手",
+      "sku": "PJ-111",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_112",
+      "name": "直角把",
+      "sku": "PJ-112",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_113",
+      "name": "直角把",
+      "sku": "PJ-113",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_114",
+      "name": "直角把",
+      "sku": "PJ-114",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_115",
+      "name": "直角把",
+      "sku": "PJ-115",
+      "spec": "深粉",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 42"
+    },
+    {
+      "id": "part_sheet_116",
+      "name": "直角把",
+      "sku": "PJ-116",
+      "spec": "深绿",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 42"
+    },
+    {
+      "id": "part_sheet_117",
+      "name": "套柄",
+      "sku": "PJ-117",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_118",
+      "name": "套柄",
+      "sku": "PJ-118",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_119",
+      "name": "套柄",
+      "sku": "PJ-119",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_120",
+      "name": "套柄",
+      "sku": "PJ-120",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_121",
+      "name": "水杯盖",
+      "sku": "PJ-121",
+      "spec": "3",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_122",
+      "name": "马顺新手把",
+      "sku": "PJ-122",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_123",
+      "name": "马顺新手把",
+      "sku": "PJ-123",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_124",
+      "name": "马顺新手把",
+      "sku": "PJ-124",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_125",
+      "name": "马顺新手把",
+      "sku": "PJ-125",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_126",
+      "name": "嘉禾大扣底把手",
+      "sku": "PJ-126",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_127",
+      "name": "嘉禾大扣底把手",
+      "sku": "PJ-127",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_128",
+      "name": "上下把手",
+      "sku": "PJ-128",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_129",
+      "name": "上下把手",
+      "sku": "PJ-129",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_130",
+      "name": "厚把",
+      "sku": "PJ-130",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_131",
+      "name": "厚把",
+      "sku": "PJ-131",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_132",
+      "name": "厚把",
+      "sku": "PJ-132",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_133",
+      "name": "厚把",
+      "sku": "PJ-133",
+      "spec": "紫色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 5"
+    },
+    {
+      "id": "part_sheet_134",
+      "name": "粉扑盒",
+      "sku": "PJ-134",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_135",
+      "name": "粉扑盒",
+      "sku": "PJ-135",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_136",
+      "name": "粉扑盒",
+      "sku": "PJ-136",
+      "spec": "黄色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_137",
+      "name": "粉扑盖",
+      "sku": "PJ-137",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 20"
+    },
+    {
+      "id": "part_sheet_138",
+      "name": "老款玩嘴盖",
+      "sku": "PJ-138",
+      "spec": "",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 74"
+    },
+    {
+      "id": "part_sheet_139",
+      "name": "顶盖",
+      "sku": "PJ-139",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_140",
+      "name": "顶盖",
+      "sku": "PJ-140",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_141",
+      "name": "顶盖",
+      "sku": "PJ-141",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_142",
+      "name": "顶盖",
+      "sku": "PJ-142",
+      "spec": "深蓝",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    },
+    {
+      "id": "part_sheet_143",
+      "name": "顶盖",
+      "sku": "PJ-143",
+      "spec": "深绿",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    },
+    {
+      "id": "part_sheet_144",
+      "name": "顶盖",
+      "sku": "PJ-144",
+      "spec": "浅橙",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    },
+    {
+      "id": "part_sheet_145",
+      "name": "过滤网",
+      "sku": "PJ-145",
+      "spec": "白勺",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 78"
+    },
+    {
+      "id": "part_sheet_146",
+      "name": "顶盖芯",
+      "sku": "PJ-146",
+      "spec": "蓝色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_147",
+      "name": "顶盖芯",
+      "sku": "PJ-147",
+      "spec": "绿色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_148",
+      "name": "顶盖芯",
+      "sku": "PJ-148",
+      "spec": "橙色",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 2"
+    },
+    {
+      "id": "part_sheet_149",
+      "name": "顶盖芯",
+      "sku": "PJ-149",
+      "spec": "深蓝",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    },
+    {
+      "id": "part_sheet_150",
+      "name": "顶盖芯",
+      "sku": "PJ-150",
+      "spec": "深绿",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    },
+    {
+      "id": "part_sheet_151",
+      "name": "顶盖芯",
+      "sku": "PJ-151",
+      "spec": "浅橙",
+      "unit": "个",
+      "warehouseId": "wh_pt",
+      "stockLower": 0,
+      "remark": "库存表这一行数量 44"
+    }
+  ],
+  "stocks": [
+    {
+      "id": "s_mix",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "productId": "p_ab8005",
+      "warehouseId": "wh_fg",
+      "onHand": 20002,
+      "reserved": 1
+    },
+    {
+      "id": "s_pink",
+      "itemType": "variant",
+      "itemId": "v_ab_pink",
+      "productId": "p_ab8005",
+      "warehouseId": "wh_fg",
+      "onHand": 8,
+      "reserved": 0
+    },
+    {
+      "id": "s_blue",
+      "itemType": "variant",
+      "itemId": "v_ab_blue",
+      "productId": "p_ab8005",
+      "warehouseId": "wh_fg",
+      "onHand": 0,
+      "reserved": 0
+    },
+    {
+      "id": "s_green",
+      "itemType": "variant",
+      "itemId": "v_ab_green",
+      "productId": "p_ab8005",
+      "warehouseId": "wh_fg",
+      "onHand": 6,
+      "reserved": 0
+    },
+    {
+      "id": "s_clear",
+      "itemType": "variant",
+      "itemId": "v_bl_clear",
+      "productId": "p_bl240",
+      "warehouseId": "wh_fg",
+      "onHand": 3015,
+      "reserved": 0
+    },
+    {
+      "id": "s_bpink",
+      "itemType": "variant",
+      "itemId": "v_bl_pink",
+      "productId": "p_bl240",
+      "warehouseId": "wh_fg",
+      "onHand": 4,
+      "reserved": 0
+    },
+    {
+      "id": "s_yellow",
+      "itemType": "variant",
+      "itemId": "v_st_yellow",
+      "productId": "p_st300",
+      "warehouseId": "wh_fg",
+      "onHand": 20,
+      "reserved": 0
+    },
+    {
+      "id": "s_sgreen",
+      "itemType": "variant",
+      "itemId": "v_st_green",
+      "productId": "p_st300",
+      "warehouseId": "wh_fg",
+      "onHand": 3,
+      "reserved": 0
+    }
+  ],
+  "orders": [
+    {
+      "id": "o_faa4170cfbc6",
+      "orderNo": "YZ202611170002",
+      "customerId": "c_cai",
+      "customerName": "蔡合成",
+      "contact": "蔡先生 13900002222",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "orderDate": "2026-11-17",
+      "planDate": "",
+      "status": "partial_delivered",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-11-17T03:55:26.199Z",
+      "updatedAt": "2026-11-18T07:35:03.403Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 2,
+          "qtyToProduce": 0,
+          "reservedRemaining": 1,
+          "orderPool": 0,
+          "deliveredQty": 1,
+          "producedQty": 0,
+          "receivedForOrder": 0,
+          "receivedExcess": 0,
+          "id": "l_3f89a985f5b1",
+          "productId": "p_ab8005",
+          "variantId": "v_ab_mix",
+          "productName": "大扣宽口奶瓶3件套",
+          "sku": "AB-8005",
+          "color": "混装",
+          "packQty": 120,
+          "boxCount": 2,
+          "unitPrice": 2.8,
+          "weight": 8.6,
+          "outerSize": "52×38×42cm",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-11-18T07:35:03.403Z",
+          "actor": "林包装",
+          "action": "再排单确认",
+          "detail": "混装 再占用 1，再生产 0"
+        },
+        {
+          "at": "2026-11-18T07:31:38.103Z",
+          "actor": "黄佳萍",
+          "action": "再排单",
+          "detail": "增加的 1 箱提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-18T07:31:31.618Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细，状态改为部分交付"
+        },
+        {
+          "at": "2026-11-18T07:11:33.717Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-18T06:28:19.346Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-18T06:13:34.795Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-18T06:11:59.488Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-17T06:45:48.212Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202611170001 确认 1 箱。已送 1/1 箱"
+        },
+        {
+          "at": "2026-11-17T03:57:16.240Z",
+          "actor": "林包装",
+          "action": "排单确认",
+          "detail": "全部由库存满足。混装：需求 1，占用 1，建议 0，实产 0，本单 0，超额 0"
+        },
+        {
+          "at": "2026-11-17T03:55:26.199Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-17T03:55:26.199Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-17T03:55:26.199Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-11-17T03:55:26.199Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-11-18T07:35:03.403Z",
+      "scheduleNote": "",
+      "reschedule": false,
+      "partIssues": [],
+      "partMakes": []
+    },
+    {
+      "id": "o_fa2ad40dd6cc",
+      "orderNo": "YZ202611170001",
+      "customerId": "c_le",
+      "customerName": "乐嘉",
+      "contact": "韩先生 13800001111",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "orderDate": "2026-11-17",
+      "planDate": "2026-12-28",
+      "status": "fully_delivered",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-11-17T03:55:04.871Z",
+      "updatedAt": "2026-11-18T05:11:13.145Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 1,
+          "qtyToProduce": 10,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 1,
+          "producedQty": 0,
+          "receivedForOrder": 0,
+          "receivedExcess": 0,
+          "id": "l_d82fd68f531b",
+          "productId": "p_ab8005",
+          "variantId": "v_ab_mix",
+          "productName": "大扣宽口奶瓶3件套",
+          "sku": "AB-8005",
+          "color": "混装",
+          "packQty": 120,
+          "boxCount": 1,
+          "unitPrice": 2.8,
+          "weight": 8.6,
+          "outerSize": "52×38×42cm",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-11-18T05:11:13.145Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202611180001 确认 1 箱。已送 1/1 箱"
+        },
+        {
+          "at": "2026-11-18T05:08:50.523Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202611180001 申请 1 箱"
+        },
+        {
+          "at": "2026-11-18T01:16:02.109Z",
+          "actor": "周机修",
+          "action": "配件入库",
+          "detail": "硅胶奶嘴 入库 1个，多于待产的 1个 进入库存"
+        },
+        {
+          "at": "2026-11-17T08:36:36.950Z",
+          "actor": "系统",
+          "action": "生产完成",
+          "detail": "SC202611170001 配件已经够用，没有待产"
+        },
+        {
+          "at": "2026-11-17T08:31:17.464Z",
+          "actor": "周机修",
+          "action": "配件入库",
+          "detail": "硅胶奶嘴 入库 1000个，多于待产的 311个 进入库存"
+        },
+        {
+          "at": "2026-11-17T08:21:28.869Z",
+          "actor": "周机修",
+          "action": "配件入库",
+          "detail": "螺旋瓶盖 入库 1个，多于待产的 1个 进入库存"
+        },
+        {
+          "at": "2026-11-17T07:08:54.140Z",
+          "actor": "周机修",
+          "action": "开工",
+          "detail": "SC202611170001"
+        },
+        {
+          "at": "2026-11-17T07:07:48.476Z",
+          "actor": "林包装",
+          "action": "排单确认",
+          "detail": "短差为 0，本次为备货生产。混装：需求 1，占用 1，建议 0，实产 10，本单 0，超额 10。配件出库：硅胶奶嘴 511个，螺旋瓶盖 1200个。一楼待产：硅胶奶嘴 689个"
+        },
+        {
+          "at": "2026-11-17T03:55:04.871Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-17T03:55:04.871Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-17T03:55:04.871Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-11-17T03:55:04.871Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-11-17T07:07:48.475Z",
+      "scheduleNote": "",
+      "partIssues": [
+        {
+          "id": "pi_d2ca0497955e",
+          "partId": "part_nipple",
+          "sku": "PJ-NZ-S",
+          "name": "硅胶奶嘴",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 511
+        },
+        {
+          "id": "pi_19cbb83609a3",
+          "partId": "part_cap",
+          "sku": "PJ-FG-01",
+          "name": "螺旋瓶盖",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 1200
+        }
+      ],
+      "partMakes": []
+    },
+    {
+      "id": "o_demo",
+      "orderNo": "YZ202611110001",
+      "customerId": "c_le",
+      "customerName": "乐嘉",
+      "contact": "韩先生 13800001111",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "orderDate": "2026-11-11",
+      "planDate": "2026-11-18",
+      "status": "cancelled",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "演示单：混装需求 5 箱，成品仓现有 2 箱。排单时可占用 2 箱，并把实际生产改为 10 箱。订单仍只交付 5 箱，多出的入库后进公共库存。",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-11-11T10:42:04.638Z",
+      "updatedAt": "2026-11-17T03:06:51.604Z",
+      "submittedAt": "2026-11-11T10:42:04.638Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 0,
+          "qtyToProduce": 0,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 0,
+          "producedQty": 0,
+          "receivedForOrder": 0,
+          "receivedExcess": 0,
+          "id": "l_demo",
+          "productId": "p_ab8005",
+          "variantId": "v_ab_mix",
+          "productName": "大扣宽口奶瓶3件套",
+          "sku": "AB-8005",
+          "color": "混装",
+          "packQty": 120,
+          "boxCount": 5,
+          "unitPrice": 2.8,
+          "weight": 8.6,
+          "outerSize": "52×38×42cm",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-11-17T03:06:51.604Z",
+          "actor": "黄佳萍",
+          "action": "取消",
+          "detail": "客户取消"
+        },
+        {
+          "at": "2026-11-11T10:42:04.638Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-11T10:42:04.638Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "cancelledBy": "黄佳萍",
+      "cancelledAt": "2026-11-17T03:06:51.604Z",
+      "cancelReason": "客户取消"
+    }
+  ],
+  "workOrders": [
+    {
+      "id": "w_79bf7168e080",
+      "woNo": "SC202611170001",
+      "orderId": "o_fa2ad40dd6cc",
+      "orderNo": "YZ202611170001",
+      "status": "completed",
+      "stocking": true,
+      "lines": [
+        {
+          "id": "wl_5aba5f653fb8",
+          "orderLineId": "l_d82fd68f531b",
+          "productId": "p_ab8005",
+          "variantId": "v_ab_mix",
+          "productName": "大扣宽口奶瓶3件套",
+          "sku": "AB-8005",
+          "color": "混装",
+          "packQty": 120,
+          "qtyToProduce": 10,
+          "qtyForOrder": 0,
+          "qtyExcess": 10,
+          "qtyCompleted": 0,
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "createdAt": "2026-11-17T07:07:48.476Z",
+      "startedAt": "2026-11-17T07:08:54.140Z",
+      "startedBy": "周机修",
+      "completedAt": "2026-11-17T08:36:36.950Z",
+      "completedBy": "系统",
+      "completeNote": "配件已齐，没有待产"
+    }
+  ],
+  "inbounds": [
+    {
+      "id": "i_8b1b04870c7d",
+      "ticketNo": "RK202611180002",
+      "source": "pack",
+      "status": "confirmed",
+      "lines": [
+        {
+          "id": "il_f00eebc52bfe",
+          "itemType": "variant",
+          "itemId": "v_ab_mix",
+          "productId": "p_ab8005",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 0,
+          "excessQty": 20000,
+          "actualForOrder": 0,
+          "actualExcess": 20000
+        },
+        {
+          "id": "il_ec0b1bab35d1",
+          "itemType": "variant",
+          "itemId": "v_bl_clear",
+          "productId": "p_bl240",
+          "name": "BL-240 宽口玻璃奶瓶 240ml",
+          "spec": "透明",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 0,
+          "excessQty": 3000,
+          "actualForOrder": 0,
+          "actualExcess": 3000
+        }
+      ],
+      "createdAt": "2026-11-18T02:07:56.436Z",
+      "createdBy": "陈仓管",
+      "confirmedAt": "2026-11-18T02:07:56.436Z",
+      "confirmedBy": "陈仓管"
+    }
+  ],
+  "outbounds": [
+    {
+      "id": "ck_defff3495073",
+      "ticketNo": "CK202611180001",
+      "orderId": "o_fa2ad40dd6cc",
+      "orderNo": "YZ202611170001",
+      "customerName": "乐嘉",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_7f9ac1ff5781",
+          "orderLineId": "l_d82fd68f531b",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 1,
+          "fromReserved": 1,
+          "fromPool": 0
+        }
+      ],
+      "requestedAt": "2026-11-18T05:08:50.523Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-11-18T05:11:13.145Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    },
+    {
+      "id": "ck_b9dc083992f6",
+      "ticketNo": "CK202611170001",
+      "orderId": "o_faa4170cfbc6",
+      "orderNo": "YZ202611170002",
+      "customerName": "蔡合成",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_87d4793ee2da",
+          "orderLineId": "l_3f89a985f5b1",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 1,
+          "fromReserved": 1,
+          "fromPool": 0
+        }
+      ],
+      "requestedAt": "2026-11-17T06:45:48.212Z",
+      "requestedBy": "u_wh",
+      "requestedByName": "陈仓管",
+      "confirmedAt": "2026-11-17T06:45:48.212Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    }
+  ],
+  "ledger": [
+    {
+      "id": "g_6794995af019",
+      "at": "2026-11-18T07:35:03.402Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 1,
+      "refType": "order",
+      "refId": "o_faa4170cfbc6",
+      "actor": "林包装",
+      "note": "YZ202611170002 再排单占用 混装 1 箱"
+    },
+    {
+      "id": "g_a9acccc36519",
+      "at": "2026-11-18T05:11:13.145Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -1,
+      "deltaReserved": -1,
+      "refType": "outbound",
+      "refId": "CK202611180001",
+      "actor": "陈仓管",
+      "note": "CK202611180001 核销占用 混装 1 箱"
+    },
+    {
+      "id": "g_fd3220a2f252",
+      "at": "2026-11-18T05:02:04.069Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_straw",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -150,
+      "deltaReserved": 0,
+      "refType": "part",
+      "refId": "part_straw",
+      "actor": "周机修",
+      "note": "删除配件 PJ-XG-01 重力球吸管 300ml 杯用，清掉现存 150套"
+    },
+    {
+      "id": "g_83feb7adb414",
+      "at": "2026-11-18T05:01:56.395Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -95200,
+      "deltaReserved": 0,
+      "refType": "part",
+      "refId": "part_handle",
+      "actor": "周机修",
+      "note": "删除配件 PJ-SB-01 PP 手柄 通用，清掉现存 95200个"
+    },
+    {
+      "id": "g_73765649a4a7",
+      "at": "2026-11-18T05:01:52.706Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -600,
+      "deltaReserved": 0,
+      "refType": "part",
+      "refId": "part_cap",
+      "actor": "周机修",
+      "note": "删除配件 PJ-FG-01 螺旋瓶盖 宽口，PP，清掉现存 600个"
+    },
+    {
+      "id": "g_0b8f1b1cfc82",
+      "at": "2026-11-18T05:01:49.880Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -16000,
+      "deltaReserved": 0,
+      "refType": "part",
+      "refId": "part_nipple",
+      "actor": "周机修",
+      "note": "删除配件 PJ-NZ-S 硅胶奶嘴 S 号，宽口，清掉现存 16000个"
+    },
+    {
+      "id": "g_7fd46da0a421",
+      "at": "2026-11-18T04:56:13.020Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 10000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_fa9d6aa5e441",
+      "actor": "周机修",
+      "note": "RK202611180003 配件入库 硅胶奶嘴 +10000个"
+    },
+    {
+      "id": "g_17f3d843145a",
+      "at": "2026-11-18T02:07:56.437Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_bl_clear",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 3000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_8b1b04870c7d",
+      "actor": "陈仓管",
+      "note": "RK202611180002 包装入库 BL-240 宽口玻璃奶瓶 240ml 透明 +3000箱"
+    },
+    {
+      "id": "g_d0122b440f95",
+      "at": "2026-11-18T02:07:56.437Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 20000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_8b1b04870c7d",
+      "actor": "陈仓管",
+      "note": "RK202611180002 包装入库 AB-8005 大扣宽口奶瓶3件套 混装 +20000箱"
+    },
+    {
+      "id": "g_5120771e3221",
+      "at": "2026-11-18T01:35:32.414Z",
+      "type": "adjust",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 2,
+      "deltaReserved": 0,
+      "refType": "adjust",
+      "refId": "s_mix",
+      "actor": "陈仓管",
+      "note": "库存调整"
+    },
+    {
+      "id": "g_09df7d6e05c3",
+      "at": "2026-11-18T01:18:05.976Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_256009130aa5",
+      "actor": "周机修",
+      "note": "RK202611180001 删除入库，退回 PJ-NZ-S 硅胶奶嘴 1个"
+    },
+    {
+      "id": "g_718f65e72dab",
+      "at": "2026-11-18T01:16:02.120Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_256009130aa5",
+      "actor": "周机修",
+      "note": "RK202611180001 配件入库 硅胶奶嘴 +1个"
+    },
+    {
+      "id": "g_d6948b3961f3",
+      "at": "2026-11-17T08:31:17.464Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_2286778dd0c5",
+      "actor": "周机修",
+      "note": "RK202611170026 配件入库 硅胶奶嘴 +1000个"
+    },
+    {
+      "id": "g_8c49121953bc",
+      "at": "2026-11-17T08:21:54.689Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_112950441555",
+      "actor": "周机修",
+      "note": "RK202611170025 删除入库，退回 PJ-FG-01 螺旋瓶盖 1个"
+    },
+    {
+      "id": "g_4753f575b284",
+      "at": "2026-11-17T08:21:28.870Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_112950441555",
+      "actor": "周机修",
+      "note": "RK202611170025 配件入库 螺旋瓶盖 +1个"
+    },
+    {
+      "id": "g_3220d708e94c",
+      "at": "2026-11-17T07:08:22.000Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_e1a2242f3291",
+      "actor": "周机修",
+      "note": "RK202611170024 配件入库 硅胶奶嘴 +5000个"
+    },
+    {
+      "id": "g_9fdbcc0931a5",
+      "at": "2026-11-17T07:07:48.475Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1200,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_fa2ad40dd6cc",
+      "actor": "林包装",
+      "note": "YZ202611170001 排单出库 螺旋瓶盖 1200个"
+    },
+    {
+      "id": "g_e586981880c4",
+      "at": "2026-11-17T07:07:48.475Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -511,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_fa2ad40dd6cc",
+      "actor": "林包装",
+      "note": "YZ202611170001 排单出库 硅胶奶嘴 511个"
+    },
+    {
+      "id": "g_a30c126a48f1",
+      "at": "2026-11-17T07:07:48.475Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 1,
+      "refType": "order",
+      "refId": "o_fa2ad40dd6cc",
+      "actor": "林包装",
+      "note": "YZ202611170001 排单占用 混装 1 箱"
+    },
+    {
+      "id": "g_db8f673271ac",
+      "at": "2026-11-17T06:45:48.212Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -1,
+      "deltaReserved": -1,
+      "refType": "outbound",
+      "refId": "CK202611170001",
+      "actor": "陈仓管",
+      "note": "CK202611170001 核销占用 混装 1 箱"
+    },
+    {
+      "id": "g_76f1387b21a7",
+      "at": "2026-11-17T05:40:52.403Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_df8327eab1cd",
+      "actor": "周机修",
+      "note": "RK202611170023 删除入库，退回 PJ-SB-01 PP 手柄 5000个"
+    },
+    {
+      "id": "g_c161a2d9e2a1",
+      "at": "2026-11-17T05:19:51.476Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_df8327eab1cd",
+      "actor": "周机修",
+      "note": "RK202611170023 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_527e00356242",
+      "at": "2026-11-17T05:19:51.330Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_0b628b6d7337",
+      "actor": "周机修",
+      "note": "RK202611170022 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_40ef44bfe85c",
+      "at": "2026-11-17T05:19:51.178Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_cf2322813833",
+      "actor": "周机修",
+      "note": "RK202611170021 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_78fe6ada9c12",
+      "at": "2026-11-17T05:19:51.037Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_2ead972e03e1",
+      "actor": "周机修",
+      "note": "RK202611170020 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_bc3803d33699",
+      "at": "2026-11-17T05:19:50.897Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_416936065c75",
+      "actor": "周机修",
+      "note": "RK202611170019 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_8f69fbd17b57",
+      "at": "2026-11-17T05:19:50.736Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_0404995e17ca",
+      "actor": "周机修",
+      "note": "RK202611170018 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_ded800ac66d2",
+      "at": "2026-11-17T05:19:50.554Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_150383ec75b7",
+      "actor": "周机修",
+      "note": "RK202611170017 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_24e108a901e6",
+      "at": "2026-11-17T05:19:50.388Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_404631fb8e42",
+      "actor": "周机修",
+      "note": "RK202611170016 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_0501197c1372",
+      "at": "2026-11-17T05:19:50.129Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_2fcbe663b98b",
+      "actor": "周机修",
+      "note": "RK202611170015 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_d863f300e34d",
+      "at": "2026-11-17T05:19:49.886Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_5c44ee1041b9",
+      "actor": "周机修",
+      "note": "RK202611170014 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_c64df93d4512",
+      "at": "2026-11-17T05:19:49.738Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_cd322c461431",
+      "actor": "周机修",
+      "note": "RK202611170013 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_7c3f64b1207e",
+      "at": "2026-11-17T05:19:49.513Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_a16c280a624c",
+      "actor": "周机修",
+      "note": "RK202611170012 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_797735a918e3",
+      "at": "2026-11-17T05:19:49.367Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_d901548c3ef9",
+      "actor": "周机修",
+      "note": "RK202611170011 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_9f99a48c5f89",
+      "at": "2026-11-17T05:19:49.226Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_1a179477aa16",
+      "actor": "周机修",
+      "note": "RK202611170010 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_869120fa2edb",
+      "at": "2026-11-17T05:19:49.072Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_a84e384c026b",
+      "actor": "周机修",
+      "note": "RK202611170009 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_e9341a3f3b55",
+      "at": "2026-11-17T05:19:48.908Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_f611e4fdbb16",
+      "actor": "周机修",
+      "note": "RK202611170008 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_66130f562389",
+      "at": "2026-11-17T05:19:48.728Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_ca93604c4023",
+      "actor": "周机修",
+      "note": "RK202611170007 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_727aeef2d98c",
+      "at": "2026-11-17T05:19:48.545Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_dc69f405b5ed",
+      "actor": "周机修",
+      "note": "RK202611170006 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_beffd30ee6cc",
+      "at": "2026-11-17T05:19:47.938Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_51e54c19a675",
+      "actor": "周机修",
+      "note": "RK202611170005 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_d94e4d09d32a",
+      "at": "2026-11-17T05:19:42.057Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_handle",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_9e4445acc5aa",
+      "actor": "周机修",
+      "note": "RK202611170004 配件入库 PP 手柄 +5000个"
+    },
+    {
+      "id": "g_737e8507e51c",
+      "at": "2026-11-17T05:19:12.655Z",
+      "type": "adjust",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -9000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_11c7d116bdd5",
+      "actor": "周机修",
+      "note": "RK202611170003 更正 PJ-FG-01 螺旋瓶盖 10000 改为 1000。写错了"
+    },
+    {
+      "id": "g_d5874f1bd865",
+      "at": "2026-11-17T05:15:54.618Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_cap",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 10000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_11c7d116bdd5",
+      "actor": "周机修",
+      "note": "RK202611170003 配件入库 螺旋瓶盖 +10000个"
+    },
+    {
+      "id": "g_36eeb484ab8d",
+      "at": "2026-11-17T05:15:25.132Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 10,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_2e419a0adda7",
+      "actor": "周机修",
+      "note": "RK202611170002 配件入库 硅胶奶嘴 +10个"
+    },
+    {
+      "id": "g_00655abf50eb",
+      "at": "2026-11-17T05:12:28.899Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_nipple",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_7bb6d9c1c4ee",
+      "actor": "林包装",
+      "note": "RK202611170001 配件入库 硅胶奶嘴 +1个"
+    },
+    {
+      "id": "g_2da464b3e91a",
+      "at": "2026-11-17T03:57:16.240Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 1,
+      "refType": "order",
+      "refId": "o_faa4170cfbc6",
+      "actor": "林包装",
+      "note": "YZ202611170002 排单占用 混装 1 箱"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "n_d45b996adaa2",
+      "roles": [
+        "sales",
+        "warehouse"
+      ],
+      "title": "待出库",
+      "body": "YZ202611170002 再排单已占用库存，可以继续出库。混装 再占用 1，再生产 0",
+      "href": "/orders/o_faa4170cfbc6",
+      "createdAt": "2026-11-18T07:35:03.403Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_ed49bc8a825d",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "再排单",
+      "body": "YZ202611170002 蔡合成 增加了 1 箱，请产品包装再排单。",
+      "href": "/orders/o_faa4170cfbc6#schedule",
+      "createdAt": "2026-11-18T07:31:38.103Z",
+      "readBy": []
+    },
+    {
+      "id": "n_883679fcf63e",
+      "roles": [
+        "sales",
+        "packaging"
+      ],
+      "title": "已送货",
+      "body": "YZ202611170001 仓库已出库 1 箱。已送 1/1 箱。",
+      "href": "/orders/o_fa2ad40dd6cc",
+      "createdAt": "2026-11-18T05:11:13.145Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_1a1104c00ec1",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202611170001 乐嘉 申请送货 1 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-11-18T05:08:50.524Z",
+      "readBy": [
+        "u_wh"
+      ]
+    },
+    {
+      "id": "n_9c4a2548161f",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170001 PJ-NZ-S 硅胶奶嘴 1个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:30.681Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_6a4e757e8823",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170002 PJ-NZ-S 硅胶奶嘴 10个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:28.671Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_5860609b4d35",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170003 PJ-FG-01 螺旋瓶盖 1000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:26.460Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_6bb2c1c5af31",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170004 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:24.896Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_001a7739d5e1",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170005 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:23.316Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_f473011a1e0e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170006 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:21.292Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_8a6dc1c41c4b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170007 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:19.009Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_7e26824baf82",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170008 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:16.667Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_89eb5ee2801e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170009 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:14.999Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_5113f2be9285",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170010 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:13.265Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_506fc55241b2",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170011 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:11.726Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_02f5b9677d5e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170012 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:10.179Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_25189668989f",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170013 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:08.392Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_0aec073446f7",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170014 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:06.548Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_2a389d2af870",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170015 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:05.115Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_7748024a3562",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170016 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:03.403Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_6030ae9cd0fc",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170017 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:01.742Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_280d62b15d84",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170018 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:05:00.143Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_9942cc0acc39",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170019 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:58.503Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_2722f753c117",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170020 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:56.905Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_ced2e187412c",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170021 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:55.191Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_3c82b15941c0",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170022 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:53.346Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_f158b9f59c2e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170024 PJ-NZ-S 硅胶奶嘴 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:49.706Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_ef603486de5a",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170026 PJ-NZ-S 硅胶奶嘴 1000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:47.548Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_585df8242784",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611180003 PJ-NZ-S 硅胶奶嘴 10000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T05:04:45.506Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_3814d8be6213",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 硅胶奶嘴 10000个，单号 RK202611180003。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-18T04:56:13.020Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_9be950ba29b9",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "包装入库",
+      "body": "陈仓管 开了入库单 RK202611180002：AB-8005 大扣宽口奶瓶3件套 混装 20000箱；BL-240 宽口玻璃奶瓶 240ml 透明 3000箱。",
+      "href": "/warehouse/inbound/i_8b1b04870c7d",
+      "createdAt": "2026-11-18T02:07:56.437Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_74d0c6d4f9a9",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611180001 PJ-NZ-S 硅胶奶嘴 1个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-18T01:18:05.976Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_9d30c3ebef9b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 硅胶奶嘴 1个，单号 RK202611180001。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-18T01:16:02.120Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_ae9290ac69a9",
+      "roles": [
+        "machine",
+        "packaging",
+        "sales"
+      ],
+      "title": "生产完成",
+      "body": "SC202611170001（YZ202611170001）配件已齐，生产单完成。",
+      "href": "/production/w_79bf7168e080",
+      "createdAt": "2026-11-17T08:36:36.950Z",
+      "readBy": [
+        "u_machine",
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_672049a90b92",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 硅胶奶嘴 1000个，单号 RK202611170026。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T08:31:17.465Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_542440685368",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170025 PJ-FG-01 螺旋瓶盖 1个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-17T08:21:54.689Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_0c4a53fcfab7",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 螺旋瓶盖 1个，单号 RK202611170025。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T08:21:28.870Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_f6fe19165e6d",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 硅胶奶嘴 5000个，单号 RK202611170024。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T07:08:22.000Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_163a276a677f",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "待出库",
+      "body": "YZ202611170001 库存已占用，可以出库。另有备货生产 SC202611170001。",
+      "href": "/orders/o_fa2ad40dd6cc",
+      "createdAt": "2026-11-17T07:07:48.476Z",
+      "readBy": [
+        "u_wh"
+      ]
+    },
+    {
+      "id": "n_faafdcfe49d9",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件待产",
+      "body": "YZ202611170001 请一楼生产：硅胶奶嘴 689个。",
+      "href": "/production",
+      "createdAt": "2026-11-17T07:07:48.476Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_699ae3ddec6d",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件出库",
+      "body": "YZ202611170001 三楼排单领用配件：硅胶奶嘴 511个，螺旋瓶盖 1200个。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T07:07:48.476Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_28919b2f7bae",
+      "roles": [
+        "machine",
+        "sales"
+      ],
+      "title": "备货生产",
+      "body": "YZ202611170001 已排单，生产单 SC202611170001。短差为 0，本次为备货生产。混装：需求 1，占用 1，建议 0，实产 10，本单 0，超额 10。配件出库：硅胶奶嘴 511个，螺旋瓶盖 1200个。一楼待产：硅胶奶嘴 689个",
+      "href": "/production/w_79bf7168e080",
+      "createdAt": "2026-11-17T07:07:48.476Z",
+      "readBy": [
+        "u_machine",
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_5227a27aa86b",
+      "roles": [
+        "sales",
+        "packaging"
+      ],
+      "title": "已送货",
+      "body": "YZ202611170002 仓库已出库 1 箱。已送 1/1 箱。",
+      "href": "/orders/o_faa4170cfbc6",
+      "createdAt": "2026-11-17T06:45:48.212Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_08f9d6d67611",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库删除",
+      "body": "周机修 删除了 RK202611170023 PJ-SB-01 PP 手柄 5000个。",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-17T05:40:52.404Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_735f285997c9",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170023。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:51.476Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_06aa44654bef",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170022。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:51.330Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_f146522621c6",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170021。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:51.178Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_96da68ec6d8f",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170020。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:51.037Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_5b022cd4ab9b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170019。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:50.897Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_4bc2d7e8f392",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170018。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:50.736Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_a6a90d79d073",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170017。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:50.554Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_c3332b197c8a",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170016。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:50.388Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_c9b79db4795b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170015。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:50.129Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_9773f503748b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170014。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.886Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_965df7df123e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170013。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.738Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_cda4d34b8584",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170012。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.513Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_19916855c47d",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170011。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.367Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_8a4ddb033af7",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170010。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.226Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_251ab0688e51",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170009。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:49.072Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_bf14f0a50260",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170008。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:48.908Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_38843e28f663",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170007。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:48.728Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_e1ad99ad9736",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170006。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:48.545Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_fdd0430d8cbb",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170005。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:47.938Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_15c7a6be1fa3",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 PP 手柄 5000个，单号 RK202611170004。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:19:42.057Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_c630b264a90d",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库更正",
+      "body": "RK202611170003 PJ-FG-01 螺旋瓶盖 由 10000 改为 1000。写错了",
+      "href": "/parts/inbound",
+      "createdAt": "2026-11-17T05:19:12.655Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_a12aa75dc6f1",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 螺旋瓶盖 10000个，单号 RK202611170003。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:15:54.618Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_6b6c7d98628b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 硅胶奶嘴 10个，单号 RK202611170002。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:15:25.132Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_98198db5ee59",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "林包装 入库 硅胶奶嘴 1个，单号 RK202611170001。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-17T05:12:28.899Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_073e600ae0ca",
+      "roles": [
+        "sales",
+        "warehouse"
+      ],
+      "title": "待出库",
+      "body": "YZ202611170002 蔡合成 已占用库存，无需生产，请仓库出库。",
+      "href": "/orders/o_faa4170cfbc6",
+      "createdAt": "2026-11-17T03:57:16.240Z",
+      "readBy": [
+        "u_wh",
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_7a1bbad5acfa",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202611170002 蔡合成 已提交，请产品包装排单。",
+      "href": "/orders/o_faa4170cfbc6",
+      "createdAt": "2026-11-17T03:55:26.199Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_3619f8a57082",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202611170001 乐嘉 已提交，请产品包装排单。",
+      "href": "/orders/o_fa2ad40dd6cc",
+      "createdAt": "2026-11-17T03:55:04.871Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_52b24f8c901b",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine",
+        "warehouse"
+      ],
+      "title": "订单取消",
+      "body": "YZ202611110001 已取消：客户取消。相关占用已释放。",
+      "href": "/orders/o_demo",
+      "createdAt": "2026-11-17T03:06:51.604Z",
+      "readBy": [
+        "u_sales",
+        "u_machine",
+        "u_wh"
+      ]
+    },
+    {
+      "id": "n_seed",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202611110001 乐嘉 已提交，请产品包装排单。",
+      "href": "/orders/o_demo",
+      "createdAt": "2026-11-11T10:42:04.638Z",
+      "readBy": [
+        "u_pack",
+        "u_sales"
+      ]
+    }
+  ],
+  "seq": {
+    "YZ": {
+      "20261111": 1,
+      "20261117": 2
+    },
+    "SC": {
+      "20261117": 1
+    },
+    "RK": {
+      "20261117": 26,
+      "20261118": 3
+    },
+    "CK": {
+      "20261117": 1,
+      "20261118": 1
+    }
+  }
+}
