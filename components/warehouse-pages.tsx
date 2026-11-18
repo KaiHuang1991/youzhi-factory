@@ -675,14 +675,13 @@ export function StockPage() {
   const [poolFilter, setPoolFilter] = useState<Record<string, string>>({});
   const [ledgerFilter, setLedgerFilter] = useState<Record<string, string>>({});
   const [variantPage, setVariantPage] = useState(1);
-  const [partPage, setPartPage] = useState(1);
   const [poolPage, setPoolPage] = useState(1);
   const [ledgerPage, setLedgerPage] = useState(1);
   if (!state) return null;
   const role = state.me.activeRole;
-  const fullStock = role === "warehouse" || role === "admin";
-  if (!fullStock && role !== "packaging") {
-    return <PageHeader title="成品库存" desc="成品库存只对三楼和二楼开放。" />;
+  const canView = role === "sales" || role === "packaging" || role === "warehouse" || role === "admin";
+  if (!canView) {
+    return <PageHeader title="库存查询" desc="库存查询只对业务、包装和仓库开放。" />;
   }
   const canAdjust = can(role, ["warehouse"]);
   const variantRows = state.products.flatMap((product) =>
@@ -696,17 +695,16 @@ export function StockPage() {
       .filter((line) => line.orderPool > 0 && textHit(order.orderNo, queryOf(poolFilter, "orderNo")) && textHit(order.customerName, queryOf(poolFilter, "customer")) && textHit(`${line.sku} ${line.productName}`, queryOf(poolFilter, "product")) && textHit(line.color, queryOf(poolFilter, "color")))
       .map((line) => ({ order, line })),
   );
-  const ledgerRows = state.ledger.filter((entry) => textHit(entry.note, queryOf(ledgerFilter, "note")) && dateHit(entry.at, ledgerFilter.from || "", ledgerFilter.to || ""));
+  const ledgerRows = state.ledger.filter((entry) => entry.itemType === "variant" && textHit(entry.note, queryOf(ledgerFilter, "note")) && dateHit(entry.at, ledgerFilter.from || "", ledgerFilter.to || ""));
   const variantView = pageOf(variantRows, variantPage);
-  const partView = pageOf(state.parts, partPage);
   const poolView = pageOf(pools, poolPage);
   const ledgerView = pageOf(ledgerRows, ledgerPage);
 
   return (
     <div>
       <PageHeader
-        title={fullStock ? "库存查询" : "成品库存"}
-        desc={fullStock ? "成品库存是仓库里的总箱数。可用数量 = 成品库存 − 占用库存。本单可出货池不属于公共库存，只服务原订单。" : "二楼成品库存。成品库存是仓库里的总箱数，占用库存是已被订单预留的箱数，可用数量 = 成品库存 − 占用库存。"}
+        title="库存查询"
+        desc="成品库存是仓库里的总箱数，占用库存是已被订单预留的箱数，可用数量 = 成品库存 − 占用库存。本单可出货池不属于公共库存，只服务原订单。"
       />
       <div className="card">
         <div className="card-hd">成品</div>
@@ -721,7 +719,7 @@ export function StockPage() {
                 <th className="num">成品库存</th>
                 <th className="num">占用库存</th>
                 <th className="num">可用数量</th>
-                {fullStock ? <th className="num">下限</th> : null}
+                <th className="num">下限</th>
                 {canAdjust ? <th></th> : null}
               </tr>
             </thead>
@@ -739,7 +737,7 @@ export function StockPage() {
                     <td className="num">{onHand}</td>
                     <td className="num">{reserved}</td>
                     <td className={avail < variant.stockLower ? "num low" : "num"}>{avail}</td>
-                    {fullStock ? <td className="num">{variant.stockLower}</td> : null}
+                    <td className="num">{variant.stockLower}</td>
                     {canAdjust ? (
                       <td>
                         <button className="btn btn-sm" type="button" onClick={() => setAdjust({ itemType: "variant", itemId: variant.id, warehouseId, name: `${product.sku} ${variant.color}`, delta: "" })}>
@@ -755,50 +753,7 @@ export function StockPage() {
         </div>
         <ListFoot total={variantView.total} page={variantView.current} pages={variantView.pages} onPage={setVariantPage} />
       </div>
-      {fullStock && seesPartQty(role) ? <div className="card">
-        <div className="card-hd">配件</div>
-        <div className="table-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>编码</th>
-                <th>名称</th>
-                <th>仓库</th>
-                <th className="num">现存</th>
-                <th className="num">占用</th>
-                <th className="num">可用</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {partView.slice.map((part) => {
-                const stock = state.stocks.find((item) => item.itemType === "part" && item.itemId === part.id && item.warehouseId === part.warehouseId);
-                const onHand = stock?.onHand || 0;
-                const reserved = stock?.reserved || 0;
-                return (
-                  <tr key={part.id}>
-                    <td>{part.sku}</td>
-                    <td>{part.spec ? `${part.name} ${part.spec}` : part.name}</td>
-                    <td>{state.warehouses.find((item) => item.id === part.warehouseId)?.name}</td>
-                    <td className="num">{onHand}</td>
-                    <td className="num">{reserved}</td>
-                    <td className="num">{onHand - reserved}</td>
-                    <td>
-                      {canAdjust ? (
-                        <button className="btn btn-sm" type="button" onClick={() => setAdjust({ itemType: "part", itemId: part.id, warehouseId: part.warehouseId, name: part.spec ? `${part.name} ${part.spec}` : part.name, delta: "" })}>
-                          调整
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <ListFoot total={partView.total} page={partView.current} pages={partView.pages} onPage={setPartPage} />
-      </div> : null}
-      {fullStock ? <div className="card">
+      <div className="card">
         <div className="card-hd">本单可出货池</div>
         <FilterPanel
           plain
@@ -855,8 +810,8 @@ export function StockPage() {
           </table>
         </div>
         <ListFoot total={poolView.total} page={poolView.current} pages={poolView.pages} onPage={setPoolPage} />
-      </div> : null}
-      {fullStock ? <div className="card">
+      </div>
+      <div className="card">
         <div className="card-hd">
           <span>库存流水</span>
         </div>
@@ -911,7 +866,7 @@ export function StockPage() {
           </table>
         </div>
         <ListFoot total={ledgerView.total} page={ledgerView.current} pages={ledgerView.pages} onPage={setLedgerPage} />
-      </div> : null}
+      </div>
       {adjust ? (
         <div className="modal-mask">
           <div className="modal">

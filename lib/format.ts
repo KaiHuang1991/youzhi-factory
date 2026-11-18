@@ -228,6 +228,8 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/orders", label: "销售单", group: "业务" },
     { href: "/orders/shipped", label: "已出库", group: "业务" },
     { href: "/products", label: "产品", group: "资料" },
+    { href: "/warehouse/stock", label: "库存查询", group: "仓储" },
+    { href: "/warehouse/reservations", label: "占用中", group: "仓储" },
     { href: "/notifications", label: "消息", group: "消息" },
   ],
   packaging: [
@@ -237,7 +239,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/production", label: "生产单", group: "生产" },
     { href: "/parts/stock", label: "配件库存", group: "配件" },
     { href: "/parts", label: "配件档案", group: "配件" },
-    { href: "/warehouse/stock", label: "成品库存", group: "仓储" },
+    { href: "/warehouse/stock", label: "库存查询", group: "仓储" },
     { href: "/warehouse/reservations", label: "占用中", group: "仓储" },
     { href: "/notifications", label: "消息", group: "消息" },
   ],

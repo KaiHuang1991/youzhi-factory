@@ -1805,6 +1805,14 @@
       "warehouseId": "wh_fg",
       "onHand": 3,
       "reserved": 0
+    },
+    {
+      "id": "s_818a7c6ebfd3",
+      "itemType": "part",
+      "itemId": "part_sheet_002",
+      "warehouseId": "wh_pt",
+      "onHand": 1000,
+      "reserved": 0
     }
   ],
   "orders": [
@@ -2173,6 +2181,32 @@
   ],
   "inbounds": [
     {
+      "id": "i_3e5e2dfca366",
+      "ticketNo": "RK202611180004",
+      "source": "part",
+      "status": "confirmed",
+      "lines": [
+        {
+          "id": "il_099f7ac58737",
+          "itemType": "part",
+          "itemId": "part_sheet_002",
+          "name": "PJ-002 组合把",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 1000,
+          "excessQty": 0,
+          "actualForOrder": 1000,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-18T09:02:09.623Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-11-18T09:02:09.623Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
       "id": "i_8b1b04870c7d",
       "ticketNo": "RK202611180002",
       "source": "pack",
@@ -2272,6 +2306,20 @@
     }
   ],
   "ledger": [
+    {
+      "id": "g_b045e1eaeaf8",
+      "at": "2026-11-18T09:02:09.623Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_002",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_3e5e2dfca366",
+      "actor": "周机修",
+      "note": "RK202611180004 配件入库 组合把 +1000个"
+    },
     {
       "id": "g_6794995af019",
       "at": "2026-11-18T07:35:03.402Z",
@@ -2918,6 +2966,20 @@
     }
   ],
   "notifications": [
+    {
+      "id": "n_6242df1218f9",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 组合把 1000个，单号 RK202611180004。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-18T09:02:09.623Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
     {
       "id": "n_d45b996adaa2",
       "roles": [
@@ -3956,7 +4018,7 @@
     },
     "RK": {
       "20261117": 26,
-      "20261118": 3
+      "20261118": 4
     },
     "CK": {
       "20261117": 1,

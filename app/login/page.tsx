@@ -4,8 +4,8 @@ import { useState } from "react";
 import { COMPANY } from "@/lib/format";
 
 const ACCOUNTS = [
-  { username: "sales", name: "黄佳萍", role: "销售", desc: "建单、跟进度、申请发货" },
-  { username: "pack", name: "林包装", role: "三楼 · 产品包装", desc: "排单时领用配件，查看配件库存" },
+  { username: "sales", name: "黄佳萍", role: "销售", desc: "建单、跟进度、申请发货，查看成品库存" },
+  { username: "pack", name: "林包装", role: "三楼 · 产品包装", desc: "排单时领用配件，查看配件和成品库存" },
   { username: "machine", name: "周机修", role: "机器房 · 一楼", desc: "生产配件并入库，查看配件库存，报完工" },
   { username: "warehouse", name: "陈仓管", role: "仓库", desc: "确认入库、出库送货、库存" },
   { username: "admin", name: "系统管理员", role: "管理员", desc: "主数据、全部业务、恢复演示数据" },
