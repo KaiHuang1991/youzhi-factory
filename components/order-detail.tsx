@@ -225,6 +225,7 @@ export function OrderDetail({ id }: { id: string }) {
             kind: "排单",
             no: order.orderNo,
             status: scheduleLabel,
+            statusValue: order.reschedule || order.status === "pending_schedule" ? "pending_schedule" : order.status === "schedule_rejected" || order.status === "cancelled" ? order.status : "confirmed",
             extra: order.scheduleBy ? `${order.scheduleBy} ${fmtTime(order.scheduleAt)}` : order.status === "schedule_rejected" ? order.rejectedReason || "" : "",
             href: `/schedule/${order.id}`,
           },
@@ -234,6 +235,7 @@ export function OrderDetail({ id }: { id: string }) {
       kind: "生产单",
       no: wo.woNo,
       status: WO_STATUS_LABEL[wo.status],
+      statusValue: wo.status,
       extra: wo.stocking ? "备货" : wo.lines.map((line) => line.color).join("、"),
       href: `/production/${wo.id}`,
     })),
@@ -242,6 +244,7 @@ export function OrderDetail({ id }: { id: string }) {
       kind: "出库单",
       no: ticket.ticketNo,
       status: OUTBOUND_STATUS_LABEL[ticket.status],
+      statusValue: ticket.status,
       extra: `${ticket.lines.reduce((sum, line) => sum + line.qty, 0)} 箱`,
       href: `/warehouse/outbound/${ticket.id}`,
     })),
@@ -371,7 +374,7 @@ export function OrderDetail({ id }: { id: string }) {
                 value={shipBucket(order) === "over" ? "over" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "partial_delivered" : order.status}
                 label={shipBucket(order) === "over" ? "超发货" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "部分交付" : ORDER_STATUS_LABEL[order.status]}
               />
-              {shipBucket(order) === "over" ? null : <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "draft"} label={shipLabel(order)} />}
+              {shipBucket(order) === "over" ? null : <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "requested"} label={shipLabel(order)} />}
               {order.reschedule ? <Tag value="pending_schedule" label="待再排单" /> : null}
               {order.awaitingInbound ? <Tag value="await" label="生产完成(待入库)" /> : null}
               <button className="btn" type="button" onClick={() => window.print()}>
@@ -999,7 +1002,9 @@ export function OrderDetail({ id }: { id: string }) {
                       <td className="strong">
                         <Link href={row.href}>{row.no}</Link>
                       </td>
-                      <td>{row.status}</td>
+                      <td>
+                        <Tag value={row.statusValue} label={row.status} />
+                      </td>
                       <td>{row.extra || "—"}</td>
                       <td>
                         <Link href={row.href}>查看</Link>

@@ -136,7 +136,9 @@ export function ScheduleDetail({ id }: { id: string }) {
           </div>
           <div>
             <span>状态</span>
-            <b>{label}</b>
+            <b>
+              <Tag value={label === "已排单" ? "confirmed" : "pending_schedule"} label={label} />
+            </b>
           </div>
           <div>
             <span>排单人</span>

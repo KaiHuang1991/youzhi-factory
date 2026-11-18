@@ -1027,7 +1027,9 @@ export function OutboundDetail({ id }: { id: string }) {
           </div>
           <div>
             <span>状态</span>
-            <b>{OUTBOUND_STATUS_LABEL[ticket.status]}</b>
+            <b>
+              <Tag value={ticket.status} label={OUTBOUND_STATUS_LABEL[ticket.status]} />
+            </b>
           </div>
           <div>
             <span>箱数</span>

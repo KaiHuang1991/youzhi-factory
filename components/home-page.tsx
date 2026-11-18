@@ -156,7 +156,7 @@ export function HomePage() {
               todos.map((order) => (
                 <div className="todo" key={order.id}>
                   <span>
-                    {order.orderNo} {order.customerName} · {order.reschedule ? "再排单" : ORDER_STATUS_LABEL[order.status]}
+                    {order.orderNo} {order.customerName} · {order.reschedule ? <Tag value="pending_schedule" label="再排单" /> : <Tag value={order.status} label={ORDER_STATUS_LABEL[order.status]} />}
                   </span>
                   <Link href={`/orders/${order.id}`}>打开</Link>
                 </div>

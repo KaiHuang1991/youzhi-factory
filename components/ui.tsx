@@ -23,8 +23,18 @@ export function PageHeader({ title, desc, extra }: { title: string; desc?: strin
   );
 }
 
+const SETTLED_STATUS = new Set([
+  "draft",
+  "production_done",
+  "fully_delivered",
+  "closed",
+  "completed",
+  "confirmed",
+  "shipped",
+]);
+
 export function Tag({ value, label }: { value: string; label: string }) {
-  return <span className={`tag tag-${value}`}>{label}</span>;
+  return <span className={SETTLED_STATUS.has(value) ? undefined : "mz-bad"}>{label}</span>;
 }
 
 export function ColorDot({ color, bare }: { color: string; bare?: boolean }) {

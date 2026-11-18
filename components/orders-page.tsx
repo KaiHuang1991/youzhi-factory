@@ -5,47 +5,49 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { can, deliveredAmount, fmtTime, money, orderAmount, shipBucket, shipLabel } from "@/lib/format";
 import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
-import { FilterPanel, salesFilterFields } from "./filter-panel";
+import { FilterPanel, salesFilterFields, type FilterField } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
+import type { SalesOrder } from "@/lib/types";
 
-const FILTERS = [
-  { id: "open", label: "未完成" },
-  { id: "all", label: "全部" },
-  { id: "draft", label: "草稿" },
-  { id: "pending_schedule", label: "待排单" },
-  { id: "producing", label: "生产中" },
-  { id: "ship", label: "待出库" },
-  { id: "done", label: "已交付" },
+const STAGE_OPTIONS = [
+  { value: "open", label: "未完成" },
+  { value: "draft", label: "草稿" },
+  { value: "pending_schedule", label: "待排单" },
+  { value: "producing", label: "生产中" },
+  { value: "ship", label: "待出库" },
+  { value: "done", label: "已交付" },
 ];
+
+function stageHit(order: SalesOrder, stage: string) {
+  if (!stage) return true;
+  if (stage === "draft") return order.status === "draft";
+  if (stage === "pending_schedule") return order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule);
+  if (stage === "producing") return order.status === "in_production";
+  if (stage === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
+  if (stage === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+  const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+  return order.status !== "cancelled" && !settled;
+}
 
 export function OrdersPage() {
   const { state } = useStore();
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   if (!state) return null;
   const role = state.me.activeRole;
-  const chosen = filter ?? (role === "warehouse" ? "ship" : role === "packaging" ? "pending_schedule" : "open");
   const hints = {
     customers: unique(state.orders.map((order) => order.customerName)),
     products: unique(state.products.map((product) => `${product.sku} ${product.name}`)),
     colors: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))),
     sales: unique(state.orders.map((order) => order.creatorName)),
   };
-  const rows = state.orders.filter((order) => {
-    if (!salesOrderMatch(order, values)) return false;
-    if (chosen === "all") return true;
-    if (chosen === "draft") return order.status === "draft";
-    if (chosen === "pending_schedule") return order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule);
-    if (chosen === "producing") return order.status === "in_production";
-    if (chosen === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
-    if (chosen === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
-    const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
-    return order.status !== "cancelled" && !settled;
-  });
+  const rows = state.orders.filter((order) => salesOrderMatch(order, values) && stageHit(order, values.stage || ""));
+  const fields: FilterField[] = salesFilterFields(hints);
+  const shipIndex = fields.findIndex((field) => field.type === "select" && field.key === "ship");
+  fields.splice(shipIndex + 1, 0, { type: "select", key: "stage", label: "单据状态", options: STAGE_OPTIONS });
   const view = pageOf(rows, page);
 
   return (
@@ -53,7 +55,7 @@ export function OrdersPage() {
       <PageHeader title="销售单" desc="单号按 YZ + 日期 + 当日流水。交付数量不会超过订单需求。" extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null} />
       <FilterPanel
         idPrefix="orders"
-        fields={salesFilterFields(hints)}
+        fields={fields}
         values={values}
         onChange={(key, value) => {
           setValues((current) => ({ ...current, [key]: value }));
@@ -64,15 +66,6 @@ export function OrdersPage() {
           setPage(1);
         }}
       />
-      <div className="toolbar">
-        <div className="filters">
-          {FILTERS.map((item) => (
-            <button key={item.id} className={chosen === item.id ? "chip on" : "chip"} type="button" onClick={() => { setFilter(item.id); setPage(1); }}>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="card">
         <div className="table-wrap">
           <table className="sheet">
