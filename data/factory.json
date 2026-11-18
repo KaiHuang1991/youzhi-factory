@@ -1740,8 +1740,8 @@
       "itemId": "v_ab_mix",
       "productId": "p_ab8005",
       "warehouseId": "wh_fg",
-      "onHand": 20002,
-      "reserved": 1
+      "onHand": 20001,
+      "reserved": 0
     },
     {
       "id": "s_pink",
@@ -1825,22 +1825,22 @@
       "address": "义乌市福田街道商贸城 B 区 12 栋",
       "orderDate": "2026-11-17",
       "planDate": "",
-      "status": "partial_delivered",
+      "status": "fully_delivered",
       "awaitingInbound": false,
       "shortageNote": "",
       "remark": "",
       "creatorId": "u_sales",
       "creatorName": "黄佳萍",
       "createdAt": "2026-11-17T03:55:26.199Z",
-      "updatedAt": "2026-11-18T07:35:03.403Z",
+      "updatedAt": "2026-11-18T15:00:32.460Z",
       "lines": [
         {
           "remark": "",
           "qtyFromStock": 2,
           "qtyToProduce": 0,
-          "reservedRemaining": 1,
+          "reservedRemaining": 0,
           "orderPool": 0,
-          "deliveredQty": 1,
+          "deliveredQty": 2,
           "producedQty": 0,
           "receivedForOrder": 0,
           "receivedExcess": 0,
@@ -1859,6 +1859,18 @@
         }
       ],
       "events": [
+        {
+          "at": "2026-11-18T15:00:32.460Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202611180002 确认 1 箱。已送 2/2 箱"
+        },
+        {
+          "at": "2026-11-18T14:59:59.385Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202611180002 申请 1 箱"
+        },
         {
           "at": "2026-11-18T07:35:03.403Z",
           "actor": "林包装",
@@ -2249,6 +2261,34 @@
   ],
   "outbounds": [
     {
+      "id": "ck_fc60a79fd8db",
+      "ticketNo": "CK202611180002",
+      "orderId": "o_faa4170cfbc6",
+      "orderNo": "YZ202611170002",
+      "customerName": "蔡合成",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_264507265866",
+          "orderLineId": "l_3f89a985f5b1",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 1,
+          "fromReserved": 1,
+          "fromPool": 0
+        }
+      ],
+      "requestedAt": "2026-11-18T14:59:59.385Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-11-18T15:00:32.460Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    },
+    {
       "id": "ck_defff3495073",
       "ticketNo": "CK202611180001",
       "orderId": "o_fa2ad40dd6cc",
@@ -2306,6 +2346,20 @@
     }
   ],
   "ledger": [
+    {
+      "id": "g_55a3407a5460",
+      "at": "2026-11-18T15:00:32.460Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -1,
+      "deltaReserved": -1,
+      "refType": "outbound",
+      "refId": "CK202611180002",
+      "actor": "陈仓管",
+      "note": "CK202611180002 核销占用 混装 1 箱"
+    },
     {
       "id": "g_b045e1eaeaf8",
       "at": "2026-11-18T09:02:09.623Z",
@@ -2967,6 +3021,33 @@
   ],
   "notifications": [
     {
+      "id": "n_8425e47d9e05",
+      "roles": [
+        "sales",
+        "packaging"
+      ],
+      "title": "已送货",
+      "body": "YZ202611170002 仓库已出库 1 箱。已送 2/2 箱。",
+      "href": "/orders/o_faa4170cfbc6",
+      "createdAt": "2026-11-18T15:00:32.460Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_49841f769fcf",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202611170002 蔡合成 申请送货 1 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-11-18T14:59:59.385Z",
+      "readBy": [
+        "u_wh"
+      ]
+    },
+    {
       "id": "n_6242df1218f9",
       "roles": [
         "machine",
@@ -2991,7 +3072,8 @@
       "href": "/orders/o_faa4170cfbc6",
       "createdAt": "2026-11-18T07:35:03.403Z",
       "readBy": [
-        "u_sales"
+        "u_sales",
+        "u_wh"
       ]
     },
     {
@@ -3004,7 +3086,9 @@
       "body": "YZ202611170002 蔡合成 增加了 1 箱，请产品包装再排单。",
       "href": "/orders/o_faa4170cfbc6#schedule",
       "createdAt": "2026-11-18T07:31:38.103Z",
-      "readBy": []
+      "readBy": [
+        "u_sales"
+      ]
     },
     {
       "id": "n_883679fcf63e",
@@ -4022,7 +4106,7 @@
     },
     "CK": {
       "20261117": 1,
-      "20261118": 1
+      "20261118": 2
     }
   }
 }
