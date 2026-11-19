@@ -6,7 +6,7 @@ import { COMPANY } from "@/lib/format";
 const ACCOUNTS = [
   { username: "sales", name: "黄佳萍", role: "销售", desc: "建单、跟进度、申请发货，查看成品库存" },
   { username: "pack", name: "林包装", role: "三楼 · 产品包装", desc: "排单时领用配件，查看配件和成品库存" },
-  { username: "machine", name: "周机修", role: "机器房 · 一楼", desc: "生产配件并入库，查看配件库存，报完工" },
+  { username: "machine", name: "周机修", role: "机器房 · 一楼", desc: "确认排单，入库配件，全部入库后完成" },
   { username: "warehouse", name: "陈仓管", role: "仓库", desc: "确认入库、出库送货、库存" },
   { username: "admin", name: "系统管理员", role: "管理员", desc: "主数据、全部业务、恢复演示数据" },
   { username: "lead", name: "李主管", role: "一人多岗", desc: "四个业务角色，登录后在右上角切换" },
@@ -44,10 +44,9 @@ export default function LoginPage() {
           <p>奶瓶工厂内部系统：销售下单，包装排单并占用库存，机器房生产，仓库入库出库。订单送货不超过需求，多生产的数量入库后进入公共库存。</p>
           <ol>
             <li>销售提交订单</li>
-            <li>包装确认占用，并可加大生产数量</li>
-            <li>机器房报完工，生成待入库</li>
-            <li>仓库确认入库（本单池 / 超额分开）</li>
-            <li>仓库出库送货，核销到订单需求</li>
+            <li>三楼安排一楼做配件，入库后分配到订单</li>
+            <li>三楼安排包装，二楼确认成品入库</li>
+            <li>销售申请发货，仓库确认出库</li>
           </ol>
         </section>
         <section className="login-main">

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMPANY, ROLE_LABEL, groupNav, navFor } from "@/lib/format";
+import { COMPANY, NAV_EMOJI, ROLE_LABEL, groupNav, navFor } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
+import { waitingPackOrders } from "@/lib/part-demand";
+import { scheduleStage } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
 import { watchTableResize } from "./table-resize";
 import { WorkspaceView, tabTitle } from "./workspace";
@@ -55,6 +57,10 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
+
+  useEffect(() => {
+    refresh().catch(() => undefined);
+  }, [pathname, refresh]);
 
   useEffect(() => {
     const saved = readTabs();
@@ -164,13 +170,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const boardBadge: Record<string, number> = counts
     ? {
         "/production/queue": counts.queue,
-        "/production/doing": counts.doing,
         "/production/inbound": counts.inbound,
       }
     : {};
   const outboundRequests = state ? state.outbounds.filter((ticket) => ticket.status === "requested").length : 0;
+  const packInboundWaiting = state
+    ? state.inbounds.filter((ticket) => ticket.status === "pending" && ticket.source !== "part" && (ticket.source === "pack" || ticket.source === "production")).length
+    : 0;
   const scheduleWaiting = state
-    ? state.orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule).length
+    ? state.schedules.filter((ticket) => scheduleStage(ticket, state.inbounds, state.workOrders) !== "done").length +
+      waitingPackOrders(state.orders).filter((order) => !state.schedules.some((ticket) => ticket.sourceOrderId === order.id)).length
     : 0;
 
   return (
@@ -188,16 +197,36 @@ export function Shell({ children }: { children: ReactNode }) {
             {nav.map((group) => (
               <div key={group.name}>
                 <div className="nav-label">{group.name}</div>
-                {group.items.map((item) => (
-                  <Link key={item.href} href={item.href} className={active(item.href) ? "nav-item active" : "nav-item"}>
-                    <span>{item.label}</span>
-                    {item.href === "/notifications" && state && state.unread > 0 ? <i className="nav-badge">{state.unread}</i> : null}
-                    {item.href === "/schedule" && scheduleWaiting > 0 ? <i className="nav-badge">{scheduleWaiting}</i> : null}
-                    {item.href === "/parts/stock" && lowPartCount > 0 ? <i className="nav-badge">{lowPartCount}</i> : null}
-                    {item.href === "/warehouse/outbound" && outboundRequests > 0 ? <i className="nav-badge">{outboundRequests}</i> : null}
-                    {boardBadge[item.href] > 0 ? <i className="nav-badge">{boardBadge[item.href]}</i> : null}
-                  </Link>
-                ))}
+                {group.items.map((item) => {
+                  const badge =
+                    item.href === "/notifications" && state && state.unread > 0
+                      ? state.unread
+                      : item.href === "/schedule" && scheduleWaiting > 0
+                        ? scheduleWaiting
+                        : item.href === "/parts/stock" && lowPartCount > 0
+                          ? lowPartCount
+                          : item.href === "/warehouse/outbound" && outboundRequests > 0
+                            ? outboundRequests
+                            : item.href === "/warehouse/inbound" && packInboundWaiting > 0
+                              ? packInboundWaiting
+                              : boardBadge[item.href] > 0
+                                ? boardBadge[item.href]
+                                : 0;
+                  const classes = ["nav-item", active(item.href) ? "active" : "", badge > 0 ? "has-alert" : ""]
+                    .filter(Boolean)
+                    .join(" ");
+                  return (
+                    <Link key={item.href} href={item.href} className={classes}>
+                      <span className="nav-item-main">
+                        <span className="nav-emoji" aria-hidden>
+                          {NAV_EMOJI[item.href] || "•"}
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      {badge > 0 ? <i className="nav-badge">{badge}</i> : null}
+                    </Link>
+                  );
+                })}
               </div>
             ))}
           </nav>
@@ -227,7 +256,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               ) : null}
-              <Link href="/notifications" className="bell" aria-label="消息">
+              <Link href="/notifications" className={state && state.unread > 0 ? "bell has-unread" : "bell"} aria-label="消息">
                 <BellIcon />
                 {state && state.unread > 0 ? <i>{state.unread}</i> : null}
               </Link>

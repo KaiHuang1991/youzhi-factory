@@ -26,7 +26,7 @@ export function NotificationsPage() {
             <button
               key={note.id}
               className={note.read ? "notice" : "notice unread"}
-              style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: 0, borderBottom: "1px solid var(--line)" }}
+              style={{ display: "block", width: "100%", textAlign: "left", background: note.read ? "transparent" : undefined }}
               type="button"
               onClick={async () => {
                 if (!note.read) await act("notify.read", { id: note.id });

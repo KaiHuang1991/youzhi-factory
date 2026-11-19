@@ -189,6 +189,7 @@ export interface WorkOrder {
   woNo: string;
   orderId: string;
   orderNo: string;
+  scheduleId?: string;
   status: WoStatus;
   stocking: boolean;
   lines: WoLine[];
@@ -218,6 +219,43 @@ export interface InboundLine {
   woLineId?: string;
 }
 
+export interface ScheduleLine {
+  id: string;
+  partId: string;
+  sku: string;
+  name: string;
+  spec: string;
+  unit: string;
+  warehouseId: string;
+  qty: number;
+}
+
+export interface ScheduleAllocation {
+  id: string;
+  orderId: string;
+  orderNo: string;
+  partId: string;
+  qty: number;
+  at: string;
+  by: string;
+}
+
+export interface PartSchedule {
+  id: string;
+  scheduleNo: string;
+  scheduleDate: string;
+  status: "draft" | "released";
+  lines: ScheduleLine[];
+  note: string;
+  sourceOrderId?: string;
+  allocations?: ScheduleAllocation[];
+  creatorId: string;
+  creatorName: string;
+  createdAt: string;
+  releasedAt?: string;
+  releasedBy?: string;
+}
+
 export interface InboundTicket {
   id: string;
   ticketNo: string;
@@ -227,6 +265,7 @@ export interface InboundTicket {
   woNo?: string;
   orderId?: string;
   orderNo?: string;
+  scheduleId?: string;
   lines: InboundLine[];
   createdAt: string;
   createdBy: string;
@@ -298,6 +337,7 @@ export interface DB {
   parts: Part[];
   stocks: StockRow[];
   orders: SalesOrder[];
+  schedules: PartSchedule[];
   workOrders: WorkOrder[];
   inbounds: InboundTicket[];
   outbounds: OutboundTicket[];
@@ -326,10 +366,12 @@ export interface PublicState {
   parts: Part[];
   stocks: StockRow[];
   orders: SalesOrder[];
+  schedules: PartSchedule[];
   workOrders: WorkOrder[];
   inbounds: InboundTicket[];
   outbounds: OutboundTicket[];
   ledger: LedgerEntry[];
   notifications: PublicNotification[];
   unread: number;
+  nextOrderNo: string;
 }

@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { shanghaiStamp } from "../lib/format";
+import { rollupWaitingParts } from "../lib/part-demand";
 
 const file = path.join(os.tmpdir(), `yz-flow-${process.pid}.json`);
 process.env.DB_PATH = file;
@@ -48,6 +49,14 @@ async function main() {
   const demo = getState(sales.id, "sales");
   assert(demo, "state");
   const demoOrder = orderOf(demo, "o_demo");
+  const packedView = getState(pack.id, "packaging");
+  assert(packedView, "pack state");
+  const rolled = rollupWaitingParts(packedView);
+  const nippleRow = rolled.rows.find((row) => row.partId === "part_nipple");
+  const capRow = rolled.rows.find((row) => row.partId === "part_cap");
+  assert(nippleRow && nippleRow.need === 600 && nippleRow.short === 100 && nippleRow.orders.length === 1, "waiting parts summed");
+  assert(capRow && capRow.need === 600 && capRow.short === 0, "cap already covered");
+  assert(rolled.ready.o_demo === false, "demo waits for parts");
   assert(/^YZ\d{8}0001$/.test(demoOrder.orderNo), demoOrder.orderNo);
   assert(demoOrder.orderNo.startsWith(`YZ${shanghaiStamp()}`), "order date");
 
@@ -60,31 +69,28 @@ async function main() {
     "不能小于短差",
   );
 
+  await fails(
+    () => perform(pack.id, "packaging", "schedule.confirm", { orderId: "o_demo", lines: [{ lineId: "l_demo", qtyFromStock: 2, qtyToProduce: 10 }] }),
+    "分配齐",
+  );
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 700 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 400 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: "o_demo" });
   let res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: "o_demo",
     lines: [{ lineId: "l_demo", qtyFromStock: 2, qtyToProduce: 10 }],
   });
+  assert((orderOf(res.state, "o_demo").partIssues || []).some((item) => item.qty === 600), "parts allocated before packaging");
+  assert((orderOf(res.state, "o_demo").partMakes || []).length === 0, "no part make when stock covers");
   let order = orderOf(res.state, "o_demo");
   assert(order.status === "in_production", order.status);
   assert(order.lines[0].qtyFromStock + (order.lines[0].boxCount - order.lines[0].qtyFromStock) === 5, "identity demand");
   assert(order.lines[0].qtyToProduce === 10, "produce 10");
   let mix = stock(res.state, "v_ab_mix");
   assert(mix.onHand === 2 && mix.reserved === 2, `reserved stock ${mix.onHand}/${mix.reserved}`);
-  const wo = res.state.workOrders.find((item) => item.orderId === "o_demo");
-  assert(wo && wo.lines[0].qtyForOrder === 3 && wo.lines[0].qtyExcess === 7, "wo split");
-  assert(wo.lines[0].qtyForOrder + wo.lines[0].qtyExcess === wo.lines[0].qtyToProduce, "identity produce");
-  assert(/^SC\d{12}$/.test(wo.woNo), wo.woNo);
-
-  res = perform(machine.id, "machine", "wo.start", { id: wo.id });
-  assert(res.state.workOrders.find((item) => item.id === wo.id)?.status === "in_progress", "started");
-  res = perform(machine.id, "machine", "wo.complete", {
-    id: wo.id,
-    lines: [{ lineId: wo.lines[0].id, qtyCompleted: 10 }],
-  });
-  mix = stock(res.state, "v_ab_mix");
-  assert(mix.onHand === 2 && mix.reserved === 2, "complete does not change stock");
-  const inbound = res.state.inbounds.find((item) => item.woId === wo.id);
-  assert(inbound && inbound.status === "pending", "inbound pending");
+  assert(!res.state.workOrders.some((item) => item.orderId === "o_demo"), "packaging does not send work to floor 1");
+  const inbound = res.state.inbounds.find((item) => item.orderId === "o_demo" && item.status === "pending" && item.source === "pack");
+  assert(inbound, "pack inbound pending");
   assert(inbound.lines[0].forOrderQty === 3 && inbound.lines[0].excessQty === 7, "inbound split");
   assert(/^RK\d{12}$/.test(inbound.ticketNo), inbound.ticketNo);
   assert(orderOf(res.state, "o_demo").awaitingInbound, "awaiting badge");
@@ -175,15 +181,19 @@ async function main() {
   res = perform(pack.id, "packaging", "schedule.decline", { orderId: "o_demo", reason: "先不排" });
   assert(!orderOf(res.state, "o_demo").reschedule && orderOf(res.state, "o_demo").status === "partial_delivered", "declined keeps delivery");
   res = perform(sales.id, "sales", "schedule.request", { id: "o_demo" });
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 120 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: "o_demo" });
   res = perform(pack.id, "packaging", "schedule.add", {
     orderId: "o_demo",
     lines: [{ lineId: "l_demo", qtyFromStock: 0, qtyToProduce: 1 }],
-    partMakes: [{ partId: "part_nipple", qty: 1 }],
   });
   order = orderOf(res.state, "o_demo");
-  const extraWo = res.state.workOrders.find((item) => item.orderId === "o_demo" && item.lines.some((line) => line.qtyForOrder === 1 && line.qtyToProduce === 1));
-  assert(extraWo && (extraWo.status === "pending" || extraWo.status === "in_progress"), "extra wo");
-  assert(!order.reschedule && order.status === "partial_delivered" && order.lines[0].qtyToProduce === 11 && order.lines[0].deliveredQty === 5 && order.lines[0].qtyFromStock === 2, "added production");
+  const extraIn = res.state.inbounds.find((item) => item.orderId === "o_demo" && item.status === "pending" && item.source === "pack" && item.lines.some((line) => line.forOrderQty === 1));
+  assert(extraIn, "extra pack inbound");
+  assert(!order.reschedule && order.status === "partial_delivered" && order.lines[0].qtyToProduce === 11 && order.lines[0].deliveredQty === 5 && order.lines[0].qtyFromStock === 2, "added packaging");
+  res = perform(wh.id, "warehouse", "inbound.confirm", { id: extraIn.id });
+  assert(orderOf(res.state, "o_demo").lines[0].orderPool === 1, "extra inbound confirmed");
 
   const pinkBefore = stock(res.state, "v_ab_pink").onHand;
   res = perform(sales.id, "sales", "order.save", {
@@ -199,6 +209,9 @@ async function main() {
   const pinkOrder = orderOf(res.state, res.result!.id);
   assert(/0002$/.test(pinkOrder.orderNo), pinkOrder.orderNo);
   assert(pinkOrder.status === "pending_schedule", "submitted");
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 480 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 480 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: pinkOrder.id });
   res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: pinkOrder.id,
     lines: [{ lineId: pinkOrder.lines[0].id, qtyFromStock: 4, qtyToProduce: 0 }],
@@ -229,17 +242,19 @@ async function main() {
   });
   const blueId = res.result!.id;
   const blueLine = orderOf(res.state, blueId).lines[0].id;
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 600 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 600 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: blueId });
   res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: blueId,
-    lines: [{ lineId: blueLine, qtyFromStock: 0, qtyToProduce: 5 }],
+    lines: [{ lineId: blueLine, qtyFromStock: 0, qtyToProduce: 8 }],
   });
-  const blueWo = res.state.workOrders.find((item) => item.orderId === blueId)!;
-  res = perform(machine.id, "machine", "wo.complete", { id: blueWo.id, lines: [{ lineId: blueWo.lines[0].id, qtyCompleted: 8 }] });
-  const blueIn = res.state.inbounds.find((item) => item.orderId === blueId && item.status === "pending")!;
-  assert(blueIn.lines[0].forOrderQty === 5 && blueIn.lines[0].excessQty === 3, "complete above plan");
+  assert(!res.state.workOrders.some((item) => item.orderId === blueId), "blue not sent to floor 1");
+  const blueIn = res.state.inbounds.find((item) => item.orderId === blueId && item.status === "pending" && item.source === "pack")!;
+  assert(blueIn.lines[0].forOrderQty === 5 && blueIn.lines[0].excessQty === 3, "pack above order need");
   res = perform(wh.id, "warehouse", "inbound.confirm", {
     id: blueIn.id,
-    reason: "车间实收短少",
+    reason: "实收短少",
     lines: [{ lineId: blueIn.lines[0].id, actualForOrder: 3, actualExcess: 0 }],
   });
   let blue = orderOf(res.state, blueId);
@@ -265,43 +280,44 @@ async function main() {
   });
   const cancelId = res.result!.id;
   const cancelLine = orderOf(res.state, cancelId).lines[0].id;
-  const nippleHeld = stock(getState(pack.id, "packaging")!, "part_nipple", "wh_pt").onHand;
   await fails(
     () =>
       perform(pack.id, "packaging", "schedule.confirm", {
         orderId: cancelId,
         lines: [{ lineId: cancelLine, qtyFromStock: 2, qtyToProduce: 0 }],
-        parts: [{ partId: "part_nipple", qty: 999999 }],
       }),
-    "可用只有",
+    "分配齐",
   );
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 240 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 240 });
+  const nippleHeld = stock(getState(pack.id, "packaging")!, "part_nipple", "wh_pt").onHand;
+  const capHeld = stock(getState(pack.id, "packaging")!, "part_cap", "wh_pt").onHand;
+  res = perform(pack.id, "packaging", "schedule.allocate", { orderId: cancelId });
+  assert(stock(res.state, "part_nipple", "wh_pt").onHand === nippleHeld - 240, "parts issued on allocate");
+  assert(stock(res.state, "part_cap", "wh_pt").onHand === capHeld - 240, "caps issued on allocate");
   res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: cancelId,
     lines: [{ lineId: cancelLine, qtyFromStock: 2, qtyToProduce: 0 }],
-    parts: [{ partId: "part_nipple", qty: 12 }],
-    partMakes: [{ partId: "part_handle", qty: 6 }],
   });
   assert(stock(res.state, "v_ab_pink").reserved === 2, "held");
-  assert(stock(res.state, "part_nipple", "wh_pt").onHand === nippleHeld - 12, "parts issued on schedule");
-  assert(orderOf(res.state, cancelId).partIssues?.[0]?.qty === 12, "issue recorded");
-  assert(orderOf(res.state, cancelId).partMakes?.[0]?.qty === 6, "make recorded");
-  const handleStock = stock(res.state, "part_handle", "wh_pt").onHand;
-  const capStock = stock(res.state, "part_cap", "wh_pt").onHand;
-  res = perform(machine.id, "machine", "part.report", { partId: "part_handle", qty: 10, orderId: cancelId });
-  assert(stock(res.state, "part_handle", "wh_pt").onHand === handleStock + 10, "extra part stock");
-  assert((orderOf(res.state, cancelId).partMakes || []).length === 0, "make consumed");
-  res = perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 4, orderId: cancelId });
-  assert(stock(res.state, "part_cap", "wh_pt").onHand === capStock + 4, "enough part still stocks");
+  assert(stock(res.state, "part_nipple", "wh_pt").onHand === nippleHeld - 240, "parts stay issued after packaging");
+  assert(stock(res.state, "part_cap", "wh_pt").onHand === capHeld - 240, "caps stay issued after packaging");
+  assert((orderOf(res.state, cancelId).partMakes || []).length === 0, "packed without a make order");
   await fails(
     () => perform(wh.id, "warehouse", "stock.adjust", { itemType: "variant", itemId: "v_ab_pink", warehouseId: "wh_fg", delta: -(onHand - 1), reason: "盘亏" }),
     "不能小于已占用",
   );
+  const cancelNo = orderOf(res.state, cancelId).orderNo;
   res = perform(sales.id, "sales", "order.cancel", { id: cancelId, reason: "客户取消" });
-  assert(orderOf(res.state, cancelId).status === "cancelled", "cancelled");
+  assert(!res.state.orders.some((order) => order.id === cancelId), "cancelled order removed");
+  assert(!res.state.workOrders.some((wo) => wo.orderId === cancelId), "cancelled work orders removed");
   assert(stock(res.state, "v_ab_pink").reserved === 0 && stock(res.state, "v_ab_pink").onHand === onHand, "released");
   const packed = getState(pack.id, "packaging")!;
-  assert(stock(packed, "part_nipple", "wh_pt").onHand === nippleHeld, "parts returned");
-  assert((orderOf(packed, cancelId).partMakes || []).length === 0, "makes cleared");
+  assert(stock(packed, "part_nipple", "wh_pt").onHand === nippleHeld && stock(packed, "part_cap", "wh_pt").onHand === capHeld, "parts returned");
+  assert(
+    packed.notifications.some((note) => note.title === "订单取消" && note.href === "/schedule" && note.body.includes(cancelNo)),
+    "packaging notified",
+  );
 
   res = perform(sales.id, "sales", "order.save", {
     submit: true,
@@ -391,42 +407,25 @@ async function main() {
   });
   const readyId = res.result!.id;
   const readyLine = orderOf(res.state, readyId).lines[0].id;
+  await fails(
+    () =>
+      perform(pack.id, "packaging", "schedule.confirm", {
+        orderId: readyId,
+        lines: [{ lineId: readyLine, qtyFromStock: 0, qtyToProduce: 1 }],
+      }),
+    "分配齐",
+  );
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 120 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: readyId });
   res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: readyId,
     lines: [{ lineId: readyLine, qtyFromStock: 0, qtyToProduce: 1 }],
-    partMakes: [{ partId: "part_nipple", qty: 2 }],
   });
-  const readyWo = res.state.workOrders.find((item) => item.orderId === readyId)!;
-  assert(readyWo.status === "pending", "still open while parts are short");
-  res = perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 2, orderId: readyId, woId: readyWo.id });
-  assert((orderOf(res.state, readyId).partMakes || []).length === 0, "ready make cleared");
-  assert(res.state.inbounds.find((item) => item.id === res.result!.inboundId)?.woId === readyWo.id, "inbound linked to wo");
-  assert(res.state.workOrders.find((item) => item.id === readyWo.id)?.status === "pending", "short stock stays open");
-  const nippleLeft = stock(res.state, "part_nipple", "wh_pt").onHand;
-  res = perform(admin.id, "admin", "stock.adjust", {
-    itemType: "part",
-    itemId: "part_nipple",
-    warehouseId: "wh_pt",
-    delta: 200,
-    reason: "补齐测试",
-  });
-  assert(stock(res.state, "part_nipple", "wh_pt").onHand === nippleLeft + 200, "nipple topped up");
-  const capLeft = stock(res.state, "part_cap", "wh_pt").onHand;
-  if (capLeft < 120) {
-    res = perform(admin.id, "admin", "stock.adjust", {
-      itemType: "part",
-      itemId: "part_cap",
-      warehouseId: "wh_pt",
-      delta: 120 - capLeft,
-      reason: "补齐瓶盖",
-    });
-  }
-  const seen = getState(machine.id, "machine");
-  assert(seen?.workOrders.find((item) => item.id === readyWo.id)?.status === "completed", "wo completes when parts cover");
-  await fails(
-    () => perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 1, orderId: readyId, woId: readyWo.id }),
-    "已入库完成",
-  );
+  assert(!res.state.workOrders.some((item) => item.orderId === readyId), "ready order not sent to floor 1");
+  const readyIn = res.state.inbounds.find((item) => item.orderId === readyId && item.status === "pending" && item.source === "pack")!;
+  assert(readyIn.lines[0].forOrderQty === 1, "ready pack inbound");
+  assert(orderOf(res.state, readyId).awaitingInbound, "ready awaits warehouse");
 
   const mixBefore = stock(getState(wh.id, "warehouse")!, "v_ab_mix").onHand;
   await fails(() => perform(machine.id, "machine", "inbound.pack", { lines: [{ variantId: "v_ab_mix", qty: 2 }] }), "只有仓库");
@@ -492,6 +491,71 @@ async function main() {
   res = perform(machine.id, "machine", "part.inboundDelete", { id: orphanIn });
   assert(!res.state.inbounds.some((item) => item.id === orphanIn), "inbound removed after part deleted");
   assert(!res.state.stocks.some((item) => item.itemType === "part" && item.itemId === delId), "deleted part stock stays gone");
+
+  const nippleLeftNow = stock(getState(machine.id, "machine")!, "part_nipple", "wh_pt").onHand;
+  const capLeftNow = stock(getState(machine.id, "machine")!, "part_cap", "wh_pt").onHand;
+  if (nippleLeftNow) perform(machine.id, "machine", "stock.adjust", { itemType: "part", itemId: "part_nipple", warehouseId: "wh_pt", delta: -nippleLeftNow, reason: "清空再测" });
+  if (capLeftNow) perform(machine.id, "machine", "stock.adjust", { itemType: "part", itemId: "part_cap", warehouseId: "wh_pt", delta: -capLeftNow, reason: "清空再测" });
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "配件排单",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 1, unitPrice: 2.8, warehouseId: "wh_fg" }],
+  });
+  const jobId = res.result!.id;
+  const jobLine = orderOf(res.state, jobId).lines[0].id;
+  await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId }), "库存不够");
+  await fails(
+    () => perform(pack.id, "packaging", "schedule.confirm", { orderId: jobId, lines: [{ lineId: jobLine, qtyFromStock: 0, qtyToProduce: 1 }] }),
+    "分配齐",
+  );
+  res = perform(pack.id, "packaging", "schedule.arrangeParts", {
+    orderId: jobId,
+    parts: [
+      { partId: "part_nipple", qty: 120 },
+      { partId: "part_cap", qty: 120 },
+    ],
+  });
+  assert((orderOf(res.state, jobId).partMakes || []).length === 2, "parts sent to floor 1");
+  assert(!res.state.workOrders.some((wo) => wo.orderId === jobId), "no production order before confirm");
+  res = perform(machine.id, "machine", "partwo.confirm", { orderId: jobId });
+  const jobWo = res.state.workOrders.find((wo) => wo.id === res.result!.woId)!;
+  assert(jobWo.status === "done_pending_inbound", "confirmed into inbound");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 40, orderId: jobId, woId: jobWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === jobWo.id)?.status === "done_pending_inbound", "partial stays inbound");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 80, orderId: jobId, woId: jobWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === jobWo.id)?.status === "done_pending_inbound", "cap still open");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120, orderId: jobId, woId: jobWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === jobWo.id)?.status === "completed", "all parts finish the order");
+  assert(stock(res.state, "part_nipple", "wh_pt").onHand === 120 && stock(res.state, "part_cap", "wh_pt").onHand === 120, "parts stocked");
+
+  res = perform(pack.id, "packaging", "schedule.save", {
+    note: "测排单",
+    lines: [
+      { partId: "part_nipple", qty: 10 },
+      { partId: "part_cap", qty: 8 },
+    ],
+  });
+  const scheduleId = res.result!.id;
+  const scheduleNo = res.state.schedules.find((item) => item.id === scheduleId)?.scheduleNo || "";
+  assert(res.state.schedules.find((item) => item.id === scheduleId)?.status === "draft", "schedule draft");
+  res = perform(pack.id, "packaging", "schedule.release", { id: scheduleId });
+  assert(res.state.schedules.find((item) => item.id === scheduleId)?.status === "released", "schedule released");
+  await fails(() => perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 1, scheduleId }), "请先由一楼确认");
+  res = perform(machine.id, "machine", "partwo.confirm", { scheduleId });
+  const schedWo = res.state.workOrders.find((wo) => wo.id === res.result!.woId)!;
+  assert(schedWo.status === "done_pending_inbound" && schedWo.orderNo === scheduleNo, "schedule waits inbound");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 10, scheduleId, woId: schedWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === schedWo.id)?.status === "done_pending_inbound", "one part done stays open");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 3, scheduleId, woId: schedWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === schedWo.id)?.status === "done_pending_inbound", "partial cap stays open");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 5, scheduleId, woId: schedWo.id });
+  assert(res.state.workOrders.find((wo) => wo.id === schedWo.id)?.status === "completed", "schedule parts finish");
+  res = perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId });
+  const given = orderOf(res.state, jobId).partIssues || [];
+  assert(given.some((item) => item.qty === 120), "allocated the whole order");
+  assert(stock(res.state, "part_nipple", "wh_pt").onHand === 10 && stock(res.state, "part_cap", "wh_pt").onHand === 8, "stock left after allocation");
+  await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId }), "已经分配完");
 
   res = perform(admin.id, "admin", "system.reset", {});
   assert(orderOf(res.state, "o_demo").status === "pending_schedule", "reset");

@@ -11,11 +11,13 @@ const OrderForm = lazy(() => import("./order-form").then((m) => ({ default: m.Or
 const ProductsPage = lazy(() => import("./product-form").then((m) => ({ default: m.ProductsPage })));
 const ProductForm = lazy(() => import("./product-form").then((m) => ({ default: m.ProductForm })));
 const SchedulePage = lazy(() => import("./schedule-page").then((m) => ({ default: m.SchedulePage })));
+const ScheduleForm = lazy(() => import("./schedule-page").then((m) => ({ default: m.ScheduleForm })));
 const ScheduleDetail = lazy(() => import("./schedule-page").then((m) => ({ default: m.ScheduleDetail })));
 const ProductionList = lazy(() => import("./production-page").then((m) => ({ default: m.ProductionList })));
 const ProductionDetail = lazy(() => import("./production-page").then((m) => ({ default: m.ProductionDetail })));
 const MachineQueue = lazy(() => import("./machine-board").then((m) => ({ default: m.MachineQueue })));
 const MachineList = lazy(() => import("./machine-board").then((m) => ({ default: m.MachineList })));
+const MachinePartInbound = lazy(() => import("./machine-board").then((m) => ({ default: m.MachinePartInbound })));
 const PartsPage = lazy(() => import("./parts-page").then((m) => ({ default: m.PartsPage })));
 const PartsInboundPage = lazy(() => import("./parts-floor").then((m) => ({ default: m.PartsInboundPage })));
 const PartsStockPage = lazy(() => import("./parts-floor").then((m) => ({ default: m.PartsStockPage })));
@@ -35,6 +37,7 @@ const STATIC: Record<string, string> = {
   "/products": "产品",
   "/products/new": "新建产品",
   "/schedule": "排单",
+  "/schedule/new": "备货排单",
   "/production": "生产单",
   "/production/queue": "待生产",
   "/production/doing": "生产中",
@@ -70,8 +73,10 @@ export function tabTitle(href: string, state: PublicState | null) {
   if (inbound) return state?.inbounds.find((item) => item.id === inbound[1])?.ticketNo || "入库单";
   const schedule = href.match(/^\/schedule\/([^/]+)$/);
   if (schedule) {
-    const found = state?.orders.find((item) => item.id === schedule[1]);
-    return found ? `排单 ${found.orderNo}` : "排单";
+    const found = state?.schedules.find((item) => item.id === schedule[1]);
+    if (found) return found.scheduleNo;
+    const order = state?.orders.find((item) => item.id === schedule[1]);
+    return order ? order.orderNo : "排单";
   }
   const outbound = href.match(/^\/warehouse\/outbound\/([^/]+)$/);
   if (outbound) return state?.outbounds.find((item) => item.id === outbound[1])?.ticketNo || "出库单";
@@ -86,12 +91,13 @@ export function WorkspaceView({ href }: { href: string }): ReactNode {
   if (href === "/products") return <ProductsPage />;
   if (href === "/products/new") return <ProductForm />;
   if (href === "/schedule") return <SchedulePage />;
+  if (href === "/schedule/new") return <ScheduleForm />;
   const schedule = href.match(/^\/schedule\/([^/]+)$/);
   if (schedule) return <ScheduleDetail id={schedule[1]} />;
   if (href === "/production") return <ProductionList />;
   if (href === "/production/queue") return <MachineQueue />;
   if (href === "/production/doing") return <MachineList board="doing" />;
-  if (href === "/production/inbound") return <MachineList board="inbound" />;
+  if (href === "/production/inbound") return <MachinePartInbound />;
   if (href === "/production/finished") return <MachineList board="finished" />;
   if (href === "/parts") return <PartsPage />;
   if (href === "/parts/inbound") return <PartsInboundPage />;

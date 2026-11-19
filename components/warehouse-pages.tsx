@@ -115,11 +115,16 @@ export function InboundList() {
     setLines([blankPackLine(product.id, product.variants[0]?.id || "")]);
   }, [state, lines.length]);
   if (!state) return null;
-  const canPack = can(state.me.activeRole, ["warehouse"]);
-  const visible = seesPartQty(state.me.activeRole) ? state.inbounds : state.inbounds.filter((ticket) => ticket.source !== "part");
+  const role = state.me.activeRole;
+  const canPack = can(role, ["warehouse"]);
+  const packagingView = can(role, ["packaging"]) && !can(role, ["warehouse"]);
+  const visible = seesPartQty(role) ? state.inbounds : state.inbounds.filter((ticket) => ticket.source !== "part");
   const rows = [...visible]
     .filter((ticket) => {
+      if (packagingView && ticket.source === "part") return false;
+      if (packagingView && !ticket.orderId && ticket.source !== "pack") return false;
       if (!textHit(ticket.ticketNo, queryOf(values, "ticketNo"))) return false;
+      if (!textHit(ticket.orderNo || "", queryOf(values, "orderNo"))) return false;
       if (values.status && ticket.status !== values.status) return false;
       if (!dateHit(ticket.createdAt, values.from || "", values.to || "")) return false;
       const product = queryOf(values, "product");
@@ -128,8 +133,13 @@ export function InboundList() {
       if (color && !ticket.lines.some((line) => line.spec.toLowerCase().includes(color))) return false;
       return true;
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => {
+      if (a.status === "pending" && b.status !== "pending") return -1;
+      if (b.status === "pending" && a.status !== "pending") return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
   const view = pageOf(rows, page);
+  const pendingCount = rows.filter((ticket) => ticket.status === "pending").length;
   const productOf = (id: string) => state.products.find((item) => item.id === id);
 
   function setLine(key: string, patch: Partial<(typeof lines)[number]>) {
@@ -138,7 +148,15 @@ export function InboundList() {
 
   return (
     <div>
-      <PageHeader title="包装入库" desc="二楼填写入库的产品和数量，保存后生成一张入库单，数量进入成品公共库存。" />
+      <PageHeader
+        title={packagingView ? "包装入库" : "待入库"}
+        desc={
+          packagingView
+            ? "三楼安排包装后，这里列出待入库产品和关联订单。二楼仓库确认后数量进入本单可出货池或公共库存。"
+            : "三楼安排包装后生成待入库单。确认后本单份额进入可出货池，超额进入公共库存。也可直接开一张无订单的包装入库。"
+        }
+        extra={pendingCount ? <b>待入库 {pendingCount}</b> : null}
+      />
       {canPack && state.products.length > 0 ? (
         <div className="card">
           <div className="card-hd">新建入库单</div>
@@ -234,6 +252,7 @@ export function InboundList() {
         idPrefix="pack-in"
         fields={[
           { type: "text", key: "ticketNo", label: "入库单", placeholder: "请输入入库单号" },
+          { type: "text", key: "orderNo", label: "销售单", placeholder: "请输入销售单号" },
           { type: "text", key: "product", label: "产品", placeholder: "请选择或输入", options: unique(state.products.map((product) => `${product.sku} ${product.name}`)) },
           { type: "text", key: "color", label: "颜色", placeholder: "请选择或输入", options: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))) },
           { type: "select", key: "status", label: "状态", options: Object.entries(INBOUND_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
@@ -250,12 +269,13 @@ export function InboundList() {
         }}
       />
       <div className="card">
-        <div className="card-hd">入库单</div>
+        <div className="card-hd">{packagingView ? "待入库产品" : "入库单"}</div>
         <div className="table-wrap">
           <table className="sheet">
             <thead>
               <tr>
                 <th>入库单</th>
+                <th>关联订单</th>
                 <th>来源</th>
                 <th>产品</th>
                 <th className="num">数量</th>
@@ -269,8 +289,19 @@ export function InboundList() {
               {view.slice.map((ticket) => (
                 <tr key={ticket.id}>
                   <td className="strong">{ticket.ticketNo}</td>
-                  <td>{ticket.source === "part" ? "配件" : ticket.source === "pack" ? "包装入库" : "生产完工"}</td>
-                  <td>{ticket.lines.map((line) => `${line.name} ${line.spec}`).join("；") || ticket.orderNo || "—"}</td>
+                  <td>
+                    {ticket.orderId ? (
+                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo || ticket.orderId}</Link>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>{ticket.source === "part" ? "配件" : ticket.source === "pack" ? "三楼包装" : "生产完工"}</td>
+                  <td>
+                    {ticket.lines
+                      .map((line) => `${line.name} ${line.spec}（本单 ${line.forOrderQty} / 超额 ${line.excessQty}）`)
+                      .join("；") || "—"}
+                  </td>
                   <td className="num">{ticketQty(ticket.lines)}</td>
                   <td>
                     <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
@@ -278,14 +309,18 @@ export function InboundList() {
                   <td>{ticket.createdBy}</td>
                   <td>{fmtTime(ticket.createdAt)}</td>
                   <td>
-                    <Link href={`/warehouse/inbound/${ticket.id}`}>{ticket.status === "pending" ? "去确认" : "查看"}</Link>
+                    {canPack ? (
+                      <Link href={`/warehouse/inbound/${ticket.id}`}>{ticket.status === "pending" ? "去确认" : "查看"}</Link>
+                    ) : (
+                      <Link href={`/warehouse/inbound/${ticket.id}`}>查看</Link>
+                    )}
                   </td>
                 </tr>
               ))}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={8}>
-                    <div className="empty">{filtering(values) ? "没有符合条件的入库单" : "还没有入库单"}</div>
+                  <td colSpan={9}>
+                    <div className="empty">{filtering(values) ? "没有符合条件的入库单" : packagingView ? "还没有待入库的包装" : "还没有入库单"}</div>
                   </td>
                 </tr>
               ) : null}

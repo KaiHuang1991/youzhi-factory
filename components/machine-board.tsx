@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { boardCounts, boardOrders, pendingPartQueues, type BoardKey } from "@/lib/machine-board";
+import { boardCounts, boardOrders, waitingPartJobs, type BoardKey } from "@/lib/machine-board";
+import { partReceived } from "@/lib/schedule-doc";
 import { WO_STATUS_LABEL, fmtTime } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit } from "@/lib/list-filter";
 import { FilterPanel } from "./filter-panel";
@@ -23,9 +24,9 @@ export function MachineHome() {
   const counts = boardCounts(state);
   return (
     <div>
-      <PageHeader title={`${state.me.name}，你好`} desc="这里只看一楼生产：待生产、生产中、待入库、入库完成。" />
-      <div className="stats stats-4">
-        {BOARDS.map((item) => (
+      <PageHeader title={`${state.me.name}，你好`} desc="三楼的排单在待生产。确认后生成生产单，到待入库填写配件数量，全部入库后进入入库完成。" />
+      <div className="stats">
+        {BOARDS.filter((item) => item.key !== "doing").map((item) => (
           <Link className="stat" href={item.href} key={item.key}>
             <span>{item.label}</span>
             <b>{counts[item.key]}</b>
@@ -37,68 +38,66 @@ export function MachineHome() {
 }
 
 export function MachineQueue() {
-  const { state } = useStore();
+  const { state, act, busy } = useStore();
   const [values, setValues] = useState<Record<string, string>>({});
   if (!state) return null;
-  const { queues, covered } = pendingPartQueues(state);
-  const count = boardCounts(state).queue;
-  function keep(orderNo: string, woNo: string, salesName: string, woId: string) {
-    const wo = state!.workOrders.find((item) => item.id === woId);
-    return textHit(orderNo, queryOf(values, "orderNo")) && textHit(woNo, queryOf(values, "woNo")) && textHit(salesName, queryOf(values, "sales")) && dateHit(wo?.createdAt, values.from || "", values.to || "");
-  }
-  const shownQueues = queues
-    .map((part) => {
-      const lines = part.lines.filter((line) => keep(line.orderNo, line.woNo, line.salesName, line.woId));
-      return { ...part, lines, total: lines.reduce((sum, line) => sum + line.qty, 0) };
-    })
-    .filter((part) => part.lines.length > 0);
-  const shownCovered = covered.filter((row) => keep(row.orderNo, row.woNo, row.salesName, row.woId));
+  const jobs = waitingPartJobs(state).filter(
+    (job) => textHit(job.orderNo, queryOf(values, "orderNo")) && textHit(job.salesName, queryOf(values, "sales")) && textHit(job.customerName, queryOf(values, "customer")),
+  );
   return (
     <div>
-      <PageHeader title="待生产" desc={`${count} 张单还没开始生产。相同配件已按三楼排单汇总。`} />
+      <PageHeader title="待生产" desc={`${jobs.length} 张排单等一楼确认。确认后生成生产单，并进入待入库。`} />
       <FilterPanel
         idPrefix="queue"
         fields={[
           { type: "text", key: "orderNo", label: "订单号", placeholder: "请输入订单号" },
-          { type: "text", key: "woNo", label: "排单号", placeholder: "请输入排单号" },
+          { type: "text", key: "customer", label: "客户", placeholder: "请输入客户" },
           { type: "text", key: "sales", label: "业务员", placeholder: "请输入业务员" },
-          { type: "dates", from: "from", to: "to", label: "开单日期" },
         ]}
         values={values}
         onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
         onClear={() => setValues({})}
       />
-      {shownQueues.length === 0 && shownCovered.length === 0 ? <div className="card"><div className="empty">{filtering(values) ? "没有符合条件的单" : "没有待生产的单"}</div></div> : null}
-      {shownQueues.map((part) => (
-        <div className="card" key={part.partId}>
+      {jobs.length === 0 ? <div className="card"><div className="empty">{filtering(values) ? "没有符合条件的排单" : "没有待生产的排单"}</div></div> : null}
+      {jobs.map((job) => (
+        <div className="card" key={job.scheduleId || job.orderId}>
           <div className="card-hd">
-            <span>{part.name}</span>
-            <b>合计 {part.total}{part.unit}</b>
+            <span>
+              <Link href={job.scheduleId ? `/schedule/${job.scheduleId}` : `/orders/${job.orderId}`}>{job.orderNo}</Link>
+              <span className="muted"> {[job.customerName, job.salesName].filter(Boolean).join(" · ")}</span>
+            </span>
+            <button
+              className="btn btn-sm btn-primary"
+              type="button"
+              disabled={busy}
+              onClick={() => act("partwo.confirm", job.scheduleId ? { scheduleId: job.scheduleId } : { orderId: job.orderId }, "已确认，生产单进入待入库")}
+            >
+              确认
+            </button>
           </div>
           <div className="table-wrap">
             <table className="sheet">
               <thead>
                 <tr>
-                  <th>订单号</th>
-                  <th>排单号</th>
-                  <th>业务员</th>
-                  <th className="num">数量</th>
+                  <th>配件</th>
+                  <th className="num">排单数量</th>
+                  <th className="num">还差</th>
                 </tr>
               </thead>
               <tbody>
-                {part.lines.map((line) => (
-                  <tr key={`${part.partId}-${line.woId}`}>
-                    <td>
-                      <Link href={`/orders/${line.orderId}`}>{line.orderNo}</Link>
-                    </td>
-                    <td>
-                      <Link href={`/production/${line.woId}`}>{line.woNo}</Link>
-                    </td>
-                    <td>{line.salesName}</td>
+                {job.parts.length === 0 ? (
+                  <tr>
+                    <td colSpan={3}>这张排单没有关联配件</td>
+                  </tr>
+                ) : null}
+                {job.parts.map((part) => (
+                  <tr key={part.partId}>
+                    <td>{part.name}</td>
                     <td className="num">
-                      {line.qty}
-                      {line.unit}
+                      {part.qty}
+                      {part.unit}
                     </td>
+                    <td className={part.short > 0 ? "num low" : "num"}>{part.short > 0 ? `${part.short}${part.unit}` : "齐"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -106,12 +105,97 @@ export function MachineQueue() {
           </div>
         </div>
       ))}
-      {shownCovered.length > 0 ? (
-        <div className="card">
-          <div className="card-hd">配件已够，不用再生产</div>
-          <OrderTable rows={shownCovered} />
-        </div>
-      ) : null}
+    </div>
+  );
+}
+
+export function MachinePartInbound() {
+  const { state, act, busy, notify } = useStore();
+  const [qty, setQty] = useState<Record<string, string>>({});
+  if (!state) return null;
+  const rows = state.workOrders.filter((wo) => wo.status === "done_pending_inbound" || wo.status === "in_progress");
+  return (
+    <div>
+      <PageHeader title="待入库" desc="填写本次入库数量。这张生产单里的配件全部入库后，进入入库完成。" />
+      {rows.length === 0 ? <div className="card"><div className="empty">没有待入库的生产单</div></div> : null}
+      {rows.map((wo) => {
+        const order = state.orders.find((item) => item.id === wo.orderId);
+        const schedule = wo.scheduleId ? state.schedules.find((item) => item.id === wo.scheduleId) : undefined;
+        const got = schedule ? partReceived(state.inbounds, schedule.id) : {};
+        const parts = schedule
+          ? schedule.lines
+              .map((line) => ({ id: line.id, partId: line.partId, sku: line.sku, name: line.name, unit: line.unit, qty: Math.max(0, line.qty - (got[line.partId] || 0)) }))
+              .filter((line) => line.qty > 0)
+          : (order?.partMakes || []).filter((item) => item.qty > 0);
+        return (
+          <div className="card" key={wo.id}>
+            <div className="card-hd">
+              <span>
+                {wo.woNo}
+                <span className="muted"> {wo.orderNo} {order?.customerName || ""}</span>
+              </span>
+              <Link href={schedule ? `/schedule/${schedule.id}` : `/production/${wo.id}`}>打开</Link>
+            </div>
+            {parts.length === 0 ? (
+              <div className="card-bd">这张单没有待入库的配件。</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="sheet">
+                  <thead>
+                    <tr>
+                      <th>配件</th>
+                      <th className="num">还差</th>
+                      <th className="num">本次入库</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parts.map((part) => (
+                      <tr key={part.id}>
+                        <td>
+                          {part.sku} {part.name}
+                        </td>
+                        <td className="num low">
+                          {part.qty}
+                          {part.unit}
+                        </td>
+                        <td className="num">
+                          <input
+                            style={{ width: 88 }}
+                            inputMode="numeric"
+                            aria-label={`${part.name}本次入库`}
+                            value={qty[`${wo.id}:${part.partId}`] || ""}
+                            onChange={(event) => setQty({ ...qty, [`${wo.id}:${part.partId}`]: event.target.value.replace(/\D/g, "") })}
+                          />
+                        </td>
+                        <td>
+                          <button
+                            className="btn btn-sm btn-primary"
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              const amount = Number(qty[`${wo.id}:${part.partId}`]);
+                              if (!Number.isInteger(amount) || amount <= 0) return notify("入库数量必须是大于 0 的整数");
+                              const done = await act(
+                                "part.report",
+                                schedule ? { partId: part.partId, qty: amount, scheduleId: schedule.id, woId: wo.id } : { partId: part.partId, qty: amount, orderId: wo.orderId, woId: wo.id },
+                                amount >= part.qty ? "已入库" : `已入库 ${amount}${part.unit}，还差 ${part.qty - amount}${part.unit}`,
+                              );
+                              if (done.ok) setQty((current) => ({ ...current, [`${wo.id}:${part.partId}`]: "" }));
+                            }}
+                          >
+                            入库
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -203,40 +287,3 @@ export function MachineList({ board }: { board: BoardKey }) {
   );
 }
 
-function OrderTable({ rows }: { rows: { orderId: string; orderNo: string; woId: string; woNo: string; salesName: string }[] }) {
-  const [page, setPage] = useState(1);
-  const view = pageOf(rows, page);
-  return (
-    <>
-    <div className="table-wrap">
-      <table className="sheet">
-        <thead>
-          <tr>
-            <th>订单号</th>
-            <th>排单号</th>
-            <th>业务员</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {view.slice.map((row) => (
-            <tr key={row.woId}>
-              <td>
-                <Link href={`/orders/${row.orderId}`}>{row.orderNo}</Link>
-              </td>
-              <td>
-                <Link href={`/production/${row.woId}`}>{row.woNo}</Link>
-              </td>
-              <td>{row.salesName}</td>
-              <td>
-                <Link href={`/production/${row.woId}`}>打开</Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
-    </>
-  );
-}

@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { ORDER_STATUS_LABEL, ROLE_LABEL, orderShippable } from "@/lib/format";
+import { waitingPartJobs } from "@/lib/machine-board";
 import type { PublicState, SalesOrder } from "@/lib/types";
 import { MachineHome } from "./machine-board";
 import { useStore } from "./shell";
 import { Tag } from "./ui";
 
-const STEPS = ["销售提交", "包装排单", "机器房生产", "仓库入库", "仓库出库"];
+const STEPS = ["销售提交", "三楼配件/分配", "三楼安排包装", "二楼成品入库", "二楼出库"];
 
 function stepState(order: SalesOrder) {
   if (order.status === "cancelled") return -1;
   if (order.status === "draft" || order.status === "schedule_rejected") return 0;
-  if (order.status === "pending_schedule") return 1;
+  if (order.status === "pending_schedule" || order.reschedule) return 1;
   if (order.status === "in_production" && !order.awaitingInbound) return 2;
   if (order.awaitingInbound) return 3;
   if (order.status === "ready_to_deliver" || order.status === "production_done" || order.status === "partial_delivered") return 4;
@@ -21,16 +22,16 @@ function stepState(order: SalesOrder) {
 
 function nextMove(state: PublicState, order: SalesOrder) {
   const role = state.me.activeRole;
-  const wo = state.workOrders.find((item) => item.orderId === order.id && (item.status === "pending" || item.status === "in_progress"));
   const inbound = state.inbounds.find((item) => item.orderId === order.id && item.status === "pending");
   if ((role === "sales" || role === "admin") && (order.status === "draft" || order.status === "schedule_rejected")) {
     return { href: `/orders/${order.id}/edit`, label: "继续编辑" };
   }
   if ((role === "packaging" || role === "admin") && (order.status === "pending_schedule" || order.reschedule)) {
-    return { href: `/orders/${order.id}`, label: "去排单" };
+    return { href: `/orders/${order.id}`, label: "去处理" };
   }
-  if ((role === "machine" || role === "admin") && wo) {
-    return { href: `/production/${wo.id}`, label: wo.status === "pending" ? "去开工" : "去报完工" };
+  if ((role === "machine" || role === "admin") && (order.partMakes || []).some((item) => item.qty > 0)) {
+    const accepted = state.workOrders.find((item) => item.orderId === order.id && item.status === "done_pending_inbound");
+    return accepted ? { href: "/production/inbound", label: "去入库" } : { href: "/production/queue", label: "去确认" };
   }
   if ((role === "warehouse" || role === "admin") && inbound) {
     return { href: `/warehouse/inbound/${inbound.id}`, label: "去确认入库" };
@@ -51,7 +52,7 @@ export function HomePage() {
   if (role === "machine") return <MachineHome />;
   const demo = state.orders.find((order) => order.id === "o_demo") || state.orders.find((order) => order.remark.includes("演示"));
   const pendingSchedule = state.orders.filter((order) => order.status === "pending_schedule" || order.reschedule).length;
-  const producing = state.workOrders.filter((order) => order.status === "pending" || order.status === "in_progress").length;
+  const producing = waitingPartJobs(state).length;
   const pendingIn = state.inbounds.filter((ticket) => ticket.status === "pending").length;
   const pendingOut = state.outbounds.filter((ticket) => ticket.status === "requested").length;
   const shipped = state.outbounds.filter((ticket) => ticket.status === "shipped").length;
@@ -74,7 +75,9 @@ export function HomePage() {
       <div className="page-head">
         <div>
           <h1>{state.me.name}，你好</h1>
-          <p>当前身份是{ROLE_LABEL[role]}。包装确认排单时自动占用库存；机器房报完工不改库存；仓库点收后，本单份额进可出货池，超额进公共库存。</p>
+          <p>
+            当前身份是{ROLE_LABEL[role]}。流程：销售下单 → 三楼安排一楼做配件并分配 → 三楼安排包装 → 二楼成品入库 → 销售申请发货 → 二楼出库。一楼只做配件。
+          </p>
         </div>
       </div>
       {demo ? (
@@ -109,12 +112,12 @@ export function HomePage() {
         </div>
       ) : null}
       <div className="stats">
-        <Link className="stat" href="/schedule">
-          <span>待排单</span>
+        <Link className="stat" href={role === "packaging" ? "/schedule" : "/orders"}>
+          <span>{role === "packaging" ? "待三楼处理" : "待处理订单"}</span>
           <b>{pendingSchedule}</b>
         </Link>
-        <Link className="stat" href="/production">
-          <span>待生产</span>
+        <Link className="stat" href={role === "machine" ? "/production/queue" : "/schedule"}>
+          <span>{role === "machine" ? "待生产" : "一楼配件"}</span>
           <b>{producing}</b>
         </Link>
         <Link className="stat" href="/warehouse/inbound">

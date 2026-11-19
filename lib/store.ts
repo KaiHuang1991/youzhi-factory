@@ -11,6 +11,7 @@ import type {
   OutboundTicket,
   Part,
   PartIssue,
+  PartSchedule,
   Product,
   ProductPart,
   PublicState,
@@ -95,7 +96,13 @@ function allow(role: Role, roles: Role[]) {
   return role === "admin" || roles.includes(role);
 }
 
-function nextNo(db: DB, kind: "YZ" | "SC" | "RK" | "CK") {
+function peekNextNo(db: DB, kind: "YZ" | "SC" | "RK" | "CK" | "PD") {
+  const day = shanghaiStamp();
+  const n = ((db.seq[kind] && db.seq[kind][day]) || 0) + 1;
+  return `${kind}${day}${String(n).padStart(4, "0")}`;
+}
+
+function nextNo(db: DB, kind: "YZ" | "SC" | "RK" | "CK" | "PD") {
   const day = shanghaiStamp();
   if (!db.seq[kind]) db.seq[kind] = {};
   const n = (db.seq[kind][day] || 0) + 1;
@@ -375,10 +382,7 @@ function cancelOrder(db: DB, user: Actor, id: string, reason: string) {
       line.reservedRemaining = 0;
     }
   }
-  for (const wo of wos) {
-    wo.status = "cancelled";
-    wo.cancelledAt = nowIso();
-  }
+  db.workOrders = db.workOrders.filter((wo) => wo.orderId !== order.id);
   for (const ticket of db.inbounds) {
     if (ticket.orderId === order.id && ticket.status === "pending") {
       ticket.status = "rejected";
@@ -395,16 +399,11 @@ function cancelOrder(db: DB, user: Actor, id: string, reason: string) {
       ticket.confirmedByName = user.name;
     }
   }
-  order.status = "cancelled";
-  order.awaitingInbound = false;
-  order.cancelledBy = user.name;
-  order.cancelledAt = nowIso();
-  order.cancelReason = why;
-  pushEvent(order, user.name, "取消", why);
-  notify(db, ["sales", "packaging", "machine", "warehouse"], "订单取消", `${order.orderNo} 已取消：${why}。相关占用已释放。`, `/orders/${order.id}`);
+  db.orders = db.orders.filter((item) => item.id !== order.id);
+  notify(db, ["packaging"], "订单取消", `${user.name}取消了 ${order.orderNo} ${order.customerName}：${why}。这张单已删除，不用再排单。`, "/schedule");
 }
 
-function issueScheduledParts(db: DB, user: Actor, order: SalesOrder, raw: unknown, append = false) {
+function issueScheduledParts(db: DB, user: Actor, order: SalesOrder, raw: unknown, append = false, actionNote = "排单出库") {
   const inputs = Array.isArray(raw) ? raw : [];
   const planned = new Map<string, number>();
   for (const input of inputs) {
@@ -434,7 +433,7 @@ function issueScheduledParts(db: DB, user: Actor, order: SalesOrder, raw: unknow
       refType: "order",
       refId: order.id,
       actor: user.name,
-      note: `${order.orderNo} 排单出库 ${part.name} ${qty}${part.unit}`,
+      note: `${order.orderNo} ${actionNote} ${part.name} ${qty}${part.unit}`,
     });
     issues.push({
       id: uid("pi"),
@@ -513,6 +512,329 @@ function saveProductBom(db: DB, user: Actor, payload: Record<string, any>) {
   return { id: product.id };
 }
 
+function schedulePieces(line: OrderLine, produce: number, reschedule: boolean) {
+  if (reschedule) return Math.max(0, produce) * line.packQty;
+  return (produce > 0 ? produce : line.boxCount) * line.packQty;
+}
+
+function partAvail(db: DB, part: Part) {
+  const stock = db.stocks.find((item) => item.itemType === "part" && item.itemId === part.id && item.warehouseId === part.warehouseId);
+  return stock ? stock.onHand - stock.reserved : 0;
+}
+
+function rejectOverIssue(db: DB, raw: unknown) {
+  const inputs = Array.isArray(raw) ? raw : [];
+  for (const input of inputs) {
+    const partId = String(input?.partId || "");
+    const qty = Number(input?.qty || 0);
+    if (!partId || qty <= 0) continue;
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    const avail = partAvail(db, part);
+    if (qty > avail) throw new BizError(`${part.name} 可用只有 ${avail}${part.unit}`);
+  }
+}
+
+function orderBomNeed(db: DB, order: SalesOrder) {
+  const needs = new Map<string, number>();
+  for (const line of order.lines) {
+    const pieces = line.boxCount * line.packQty;
+    if (pieces <= 0) continue;
+    const product = db.products.find((item) => item.id === line.productId);
+    for (const link of product?.bom || []) {
+      const qty = pieces * Math.max(0, link.qty);
+      if (qty <= 0) continue;
+      needs.set(link.partId, (needs.get(link.partId) || 0) + qty);
+    }
+  }
+  return needs;
+}
+
+function takePartsForPackaging(db: DB, _user: Actor, order: SalesOrder, _piecesByLine: Map<string, number>, _raw: unknown, _append: boolean) {
+  const needs = orderBomNeed(db, order);
+  const shorts: string[] = [];
+  const names: string[] = [];
+  for (const [partId, need] of needs) {
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    const issued = (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
+    if (issued < need) shorts.push(`${part.name} 还差分配 ${need - issued}${part.unit}`);
+    else names.push(`${part.name} ${need}${part.unit}`);
+  }
+  if (shorts.length) throw new BizError(`配件还没分配齐，不能安排包装。${shorts.join("，")}`);
+  return names.join("，");
+}
+
+function scheduleList(db: DB) {
+  if (!db.schedules) db.schedules = [];
+  return db.schedules;
+}
+
+function scheduleLines(db: DB, raw: unknown) {
+  const inputs = Array.isArray(raw) ? raw : [];
+  const lines: PartSchedule["lines"] = [];
+  const seen = new Set<string>();
+  for (const input of inputs) {
+    const partId = String(input?.partId || "");
+    if (!partId) continue;
+    const qty = int(input?.qty, "排单数量");
+    if (qty <= 0) throw new BizError("排单数量必须大于 0");
+    if (seen.has(partId)) throw new BizError("配件不能重复");
+    seen.add(partId);
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    lines.push({
+      id: uid("sl"),
+      partId: part.id,
+      sku: part.sku,
+      name: part.name,
+      spec: part.spec,
+      unit: part.unit,
+      warehouseId: part.warehouseId,
+      qty,
+    });
+  }
+  if (!lines.length) throw new BizError("请填写要排的配件数量");
+  return lines;
+}
+
+function scheduleReceivedQty(db: DB, scheduleId: string, partId: string) {
+  let sum = 0;
+  for (const ticket of db.inbounds) {
+    if (ticket.scheduleId !== scheduleId || ticket.source !== "part" || ticket.status === "rejected") continue;
+    for (const line of ticket.lines) {
+      if (line.itemId === partId) sum += line.actualForOrder ?? line.forOrderQty;
+    }
+  }
+  return sum;
+}
+
+function scheduleAllIn(db: DB, schedule: PartSchedule) {
+  return schedule.lines.length > 0 && schedule.lines.every((line) => scheduleReceivedQty(db, schedule.id, line.partId) >= line.qty);
+}
+
+function savePartSchedule(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以排单");
+  const lines = scheduleLines(db, payload.lines);
+  const note = text(payload.note);
+  let doc = payload.id ? scheduleList(db).find((item) => item.id === String(payload.id)) : undefined;
+  if (payload.id && !doc) throw new BizError("排单不存在");
+  if (doc && doc.status !== "draft") throw new BizError("已经排给一楼，不能再改");
+  if (!doc && payload.sourceOrderId && scheduleList(db).some((item) => item.sourceOrderId === String(payload.sourceOrderId))) {
+    throw new BizError("这张订单已经排过单");
+  }
+  if (!doc) {
+    doc = {
+      id: uid("pd"),
+      scheduleNo: nextNo(db, "PD"),
+      scheduleDate: shanghaiStamp(),
+      status: "draft",
+      lines,
+      note,
+      sourceOrderId: String(payload.sourceOrderId || "") || undefined,
+      creatorId: user.id,
+      creatorName: user.name,
+      createdAt: nowIso(),
+    };
+    scheduleList(db).unshift(doc);
+  } else {
+    doc.lines = lines;
+    doc.note = note;
+  }
+  if (payload.release) releasePartSchedule(db, user, doc.id);
+  return { id: doc.id, scheduleNo: doc.scheduleNo };
+}
+
+function releasePartSchedule(db: DB, user: Actor, id: string) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以确认排单");
+  const doc = scheduleList(db).find((item) => item.id === id);
+  if (!doc) throw new BizError("排单不存在");
+  if (doc.status === "released") throw new BizError("这张排单已经交给一楼");
+  if (!doc.lines.length) throw new BizError("请填写要排的配件数量");
+  doc.status = "released";
+  doc.releasedAt = nowIso();
+  doc.releasedBy = user.name;
+  const brief = doc.lines.map((line) => `${line.name} ${line.qty}${line.unit}`).join("，");
+  notify(db, ["machine"], "待生产", `${doc.scheduleNo} 已排单：${brief}。请一楼确认后入库。`, "/production/queue");
+  return { id: doc.id };
+}
+
+function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以分配配件");
+  const order = mustOrder(db, String(payload.orderId || ""));
+  const planned = orderBomNeed(db, order);
+  const left = new Map<string, number>();
+  for (const [partId, qty] of planned) {
+    const issued = (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
+    const gap = qty - issued;
+    if (gap > 0) left.set(partId, gap);
+  }
+  if (!left.size) throw new BizError("这张订单的配件已经分配完");
+  for (const [partId, qty] of left) {
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    const avail = partAvail(db, part);
+    if (avail < qty) throw new BizError(`${part.name} 可用只有 ${avail}${part.unit}，这张单还要 ${qty}${part.unit}，库存不够不能分配`);
+  }
+  const text = issueScheduledParts(db, user, order, [...left.entries()].map(([partId, qty]) => ({ partId, qty })), true, "分配出库");
+  pushEvent(order, user.name, "分配配件", text);
+  return { id: order.id };
+}
+
+function confirmScheduleJob(db: DB, user: Actor, scheduleId: string) {
+  if (!allow(user.activeRole, ["machine"])) throw new BizError("只有机器房可以确认生产");
+  const doc = scheduleList(db).find((item) => item.id === scheduleId);
+  if (!doc) throw new BizError("排单不存在");
+  if (doc.status !== "released") throw new BizError("这张排单还没有确认");
+  const open = db.workOrders.find((wo) => wo.scheduleId === doc.id && wo.status === "done_pending_inbound");
+  if (open) throw new BizError("已经确认，请到待入库填写数量");
+  let wo = db.workOrders.find((item) => item.scheduleId === doc.id && item.status === "pending");
+  if (!wo) {
+    wo = {
+      id: uid("w"),
+      woNo: nextNo(db, "SC"),
+      orderId: "",
+      orderNo: doc.scheduleNo,
+      scheduleId: doc.id,
+      status: "pending",
+      stocking: false,
+      lines: [],
+      createdAt: nowIso(),
+    };
+    db.workOrders.unshift(wo);
+  }
+  wo.startedAt = nowIso();
+  wo.startedBy = user.name;
+  const brief = doc.lines.map((line) => `${line.name} ${line.qty}${line.unit}`).join("，");
+  if (scheduleAllIn(db, doc)) {
+    wo.status = "completed";
+    wo.completedAt = nowIso();
+    wo.completedBy = user.name;
+    wo.completeNote = "配件已全部入库";
+    notify(db, ["machine", "packaging"], "入库完成", `${wo.woNo}（${doc.scheduleNo}）配件已全部入库。`, "/production/finished");
+    return { woId: wo.id };
+  }
+  wo.status = "done_pending_inbound";
+  notify(db, ["machine", "packaging"], "待入库", `${wo.woNo}（${doc.scheduleNo}）一楼已确认，请填写配件入库：${brief}。`, "/production/inbound");
+  return { woId: wo.id };
+}
+
+function arrangeParts(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以安排一楼生产");
+  const order = mustOrder(db, String(payload.orderId || ""));
+  if (order.status === "cancelled" || order.status === "closed") throw new BizError("这张单不能再安排生产");
+  const makeText = savePartMakes(db, order, payload.parts);
+  if (!makeText) throw new BizError("请填写要一楼生产的配件数量");
+  pushEvent(order, user.name, "安排生产", `请一楼生产：${makeText}`);
+  notify(db, ["machine"], "待生产", `${order.orderNo} ${order.customerName} 请生产：${makeText}。确认后到待入库填写数量。`, "/production/queue");
+  return { id: order.id };
+}
+
+function confirmPartJob(db: DB, user: Actor, payload: Record<string, any>) {
+  const scheduleId = String(payload.scheduleId || "");
+  if (scheduleId) return confirmScheduleJob(db, user, scheduleId);
+  if (!allow(user.activeRole, ["machine"])) throw new BizError("只有机器房可以确认生产");
+  const orderId = String(payload.orderId || "");
+  const order = mustOrder(db, orderId);
+  const already = db.workOrders.find((wo) => wo.orderId === order.id && wo.status === "done_pending_inbound");
+  if (already) throw new BizError("已经确认，请到待入库填写数量");
+  let wo = db.workOrders.find((item) => item.orderId === order.id && item.status === "pending");
+  if (!wo && !(order.partMakes || []).some((item) => item.qty > 0)) throw new BizError("这张排单没有要确认的生产");
+  if (!wo) {
+    wo = {
+      id: uid("w"),
+      woNo: nextNo(db, "SC"),
+      orderId: order.id,
+      orderNo: order.orderNo,
+      status: "pending",
+      stocking: false,
+      lines: [],
+      createdAt: nowIso(),
+    };
+    db.workOrders.unshift(wo);
+  }
+  if (!(order.partMakes || []).some((item) => item.qty > 0)) {
+    const shorts: PartIssue[] = [];
+    for (const line of wo.lines.length ? wo.lines : order.lines) {
+      const pieces = Math.max(0, line.qtyToProduce) * line.packQty;
+      if (pieces <= 0) continue;
+      const product = db.products.find((item) => item.id === line.productId);
+      for (const link of product?.bom || []) {
+        const part = db.parts.find((item) => item.id === link.partId);
+        if (!part) continue;
+        let got = 0;
+        for (const ticket of db.inbounds) {
+          if (ticket.source !== "part" || ticket.orderId !== order.id || ticket.status === "rejected") continue;
+          for (const entry of ticket.lines) {
+            if (entry.itemId === part.id) got += entry.actualForOrder ?? entry.forOrderQty;
+          }
+        }
+        const short = Math.max(0, pieces * Math.max(0, link.qty) - got);
+        if (short <= 0) continue;
+        const found = shorts.find((item) => item.partId === part.id);
+        if (found) found.qty += short;
+        else shorts.push({ id: uid("pm"), partId: part.id, sku: part.sku, name: part.name, unit: part.unit, warehouseId: part.warehouseId, qty: short });
+      }
+    }
+    order.partMakes = shorts;
+  }
+  wo.startedAt = nowIso();
+  wo.startedBy = user.name;
+  const left = (order.partMakes || []).filter((item) => item.qty > 0);
+  if (!left.length) {
+    wo.status = "completed";
+    wo.completedAt = nowIso();
+    wo.completedBy = user.name;
+    wo.completeNote = "配件已全部入库";
+    pushEvent(order, user.name, "确认生产", `${wo.woNo} 配件已经齐，生产单完成`);
+    notify(db, ["machine", "packaging"], "入库完成", `${wo.woNo}（${order.orderNo}）配件已全部入库。`, "/production/finished");
+    return { woId: wo.id };
+  }
+  wo.status = "done_pending_inbound";
+  const brief = left.map((item) => `${item.name} ${item.qty}${item.unit}`).join("，");
+  pushEvent(order, user.name, "确认生产", `${wo.woNo} 已生成，待入库：${brief}`);
+  notify(db, ["machine", "packaging"], "待入库", `${wo.woNo}（${order.orderNo}）一楼已确认，请填写配件入库。`, "/production/inbound");
+  return { woId: wo.id };
+}
+
+function openPackInbound(
+  db: DB,
+  user: Actor,
+  order: SalesOrder,
+  packLines: { line: OrderLine; qty: number; forOrder: number; excess: number }[],
+) {
+  const lines: InboundLine[] = packLines.map((item) => {
+    item.line.producedQty = (item.line.producedQty || 0) + item.qty;
+    return {
+      id: uid("il"),
+      itemType: "variant" as const,
+      itemId: item.line.variantId,
+      productId: item.line.productId,
+      name: `${item.line.sku} ${item.line.productName}`,
+      spec: item.line.color,
+      unit: "箱",
+      warehouseId: item.line.warehouseId,
+      forOrderQty: item.forOrder,
+      excessQty: item.excess,
+      orderLineId: item.line.id,
+    };
+  });
+  const ticket: InboundTicket = {
+    id: uid("i"),
+    ticketNo: nextNo(db, "RK"),
+    source: "pack",
+    status: "pending",
+    orderId: order.id,
+    orderNo: order.orderNo,
+    lines,
+    createdAt: nowIso(),
+    createdBy: user.name,
+  };
+  db.inbounds.unshift(ticket);
+  order.awaitingInbound = true;
+  return ticket;
+}
+
 function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以确认排单");
   const order = mustOrder(db, String(payload.orderId || ""));
@@ -572,71 +894,36 @@ function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   order.scheduleAt = nowIso();
   order.scheduleNote = text(payload.note);
   order.shortageNote = "";
-  const partText = issueScheduledParts(db, user, order, payload.parts);
-  const makeText = savePartMakes(db, order, payload.partMakes);
+  const pieces = new Map(order.lines.map((line) => [line.id, schedulePieces(line, line.qtyToProduce, false)]));
+  const partText = takePartsForPackaging(db, user, order, pieces, payload.parts, false);
+  order.partMakes = [];
   const summary = summaries.join("；");
-  const withParts = [summary, partText ? `配件出库：${partText}` : "", makeText ? `一楼待产：${makeText}` : ""].filter(Boolean).join("。");
+  const withParts = [summary, partText ? `配件已分配：${partText}` : ""].filter(Boolean).join("。");
 
   if (!anyProduce) {
     order.status = "ready_to_deliver";
-    pushEvent(order, user.name, "排单确认", `全部由库存满足。${withParts}`);
-    notify(db, ["sales", "warehouse"], "待出库", `${order.orderNo} ${order.customerName} 已占用库存，无需生产，请仓库出库。`, `/orders/${order.id}`);
-    if (partText) notify(db, ["machine", "packaging"], "配件出库", `${order.orderNo} 三楼排单领用配件：${partText}。`, `/parts/stock`);
-    if (makeText) notify(db, ["machine", "packaging"], "配件待产", `${order.orderNo} 请一楼生产：${makeText}。`, `/production`);
-    return { woId: "" };
+    pushEvent(order, user.name, "安排包装", `全部由库存满足。${withParts}`);
+    notify(db, ["sales", "warehouse"], "待出库", `${order.orderNo} ${order.customerName} 已占用库存，无需包装入库，请仓库出库。`, `/orders/${order.id}`);
+    return { inboundId: "" };
   }
 
-  const wo: WorkOrder = {
-    id: uid("w"),
-    woNo: nextNo(db, "SC"),
-    orderId: order.id,
-    orderNo: order.orderNo,
-    status: "pending",
-    stocking: !anyShortfall,
-    lines: order.lines
-      .filter((line) => line.qtyToProduce > 0)
-      .map((line) => {
-        const shortfall = line.boxCount - line.qtyFromStock;
-        return {
-          id: uid("wl"),
-          orderLineId: line.id,
-          productId: line.productId,
-          variantId: line.variantId,
-          productName: line.productName,
-          sku: line.sku,
-          color: line.color,
-          packQty: line.packQty,
-          qtyToProduce: line.qtyToProduce,
-          qtyForOrder: shortfall,
-          qtyExcess: line.qtyToProduce - shortfall,
-          qtyCompleted: 0,
-          warehouseId: line.warehouseId,
-        };
-      }),
-    createdAt: nowIso(),
-  };
-  db.workOrders.unshift(wo);
+  const packLines = order.lines
+    .filter((line) => line.qtyToProduce > 0)
+    .map((line) => {
+      const shortfall = line.boxCount - line.qtyFromStock;
+      return { line, qty: line.qtyToProduce, forOrder: shortfall, excess: line.qtyToProduce - shortfall };
+    });
+  const ticket = openPackInbound(db, user, order, packLines);
   order.status = anyShortfall ? "in_production" : "ready_to_deliver";
-  const stockTag = anyShortfall ? "" : "短差为 0，本次为备货生产。";
-  pushEvent(order, user.name, "排单确认", `${stockTag}${withParts}`.trim());
-  notify(
-    db,
-    ["machine", "sales"],
-    anyShortfall ? "新生产单" : "备货生产",
-    `${order.orderNo} 已排单，生产单 ${wo.woNo}。${stockTag}${withParts}`,
-    `/production/${wo.id}`,
-  );
-  if (partText) {
-    notify(db, ["machine", "packaging"], "配件出库", `${order.orderNo} 三楼排单领用配件：${partText}。`, `/parts/stock`);
-  }
-  if (makeText) {
-    notify(db, ["machine", "packaging"], "配件待产", `${order.orderNo} 请一楼生产：${makeText}。`, `/production`);
-  }
+  const stockTag = anyShortfall ? "" : "短差为 0，本次为备货包装。";
+  const brief = packLines.map((item) => `${item.line.color} 本单 ${item.forOrder} 箱 / 超额 ${item.excess} 箱`).join("；");
+  pushEvent(order, user.name, "安排包装", `${stockTag}${withParts}。待入库 ${ticket.ticketNo}：${brief}`.trim());
+  notify(db, ["warehouse", "packaging", "sales"], "待入库", `${order.orderNo} 三楼已安排包装，请仓库确认入库。${brief}`, `/warehouse/inbound/${ticket.id}`);
   if (!anyShortfall) {
-    notify(db, ["warehouse"], "待出库", `${order.orderNo} 库存已占用，可以出库。另有备货生产 ${wo.woNo}。`, `/orders/${order.id}`);
+    notify(db, ["warehouse"], "待出库", `${order.orderNo} 库存已占用，可以先出库。另有备货包装待入库 ${ticket.ticketNo}。`, `/orders/${order.id}`);
   }
   closeReadyWorkOrders(db, user.name, order);
-  return { woId: wo.id };
+  return { inboundId: ticket.id };
 }
 
 function rejectSchedule(db: DB, user: Actor, orderId: string, reason: string) {
@@ -737,46 +1024,20 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
     });
   }
 
-  let woId = "";
+  let inboundId = "";
   if (anyProduce) {
-    const wo: WorkOrder = {
-      id: uid("w"),
-      woNo: nextNo(db, "SC"),
-      orderId: order.id,
-      orderNo: order.orderNo,
-      status: "pending",
-      stocking: false,
-      lines: adds
-        .filter((item) => item.produce > 0)
-        .map((item) => {
-          const forOrder = item.gap - item.from;
-          return {
-            id: uid("wl"),
-            orderLineId: item.line.id,
-            productId: item.line.productId,
-            variantId: item.line.variantId,
-            productName: item.line.productName,
-            sku: item.line.sku,
-            color: item.line.color,
-            packQty: item.line.packQty,
-            qtyToProduce: item.produce,
-            qtyForOrder: forOrder,
-            qtyExcess: item.produce - forOrder,
-            qtyCompleted: 0,
-            warehouseId: item.line.warehouseId,
-          };
-        }),
-      createdAt: nowIso(),
-    };
-    db.workOrders.unshift(wo);
-    woId = wo.id;
     for (const item of adds) {
       if (item.produce > 0) item.line.qtyToProduce += item.produce;
     }
+    const packLines = adds
+      .filter((item) => item.produce > 0)
+      .map((item) => ({ line: item.line, qty: item.produce, forOrder: item.gap - item.from, excess: item.produce - (item.gap - item.from) }));
+    const ticket = openPackInbound(db, user, order, packLines);
+    inboundId = ticket.id;
   }
 
-  const partText = issueScheduledParts(db, user, order, payload.parts, true);
-  const makeText = savePartMakes(db, order, payload.partMakes, true);
+  const pieces = new Map(adds.map((item) => [item.line.id, schedulePieces(item.line, item.produce, true)]));
+  const partText = takePartsForPackaging(db, user, order, pieces, payload.parts, true);
   order.reschedule = false;
   order.scheduleBy = user.name;
   order.scheduleAt = nowIso();
@@ -794,20 +1055,18 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   syncDeliveryStatus(order);
   const summary = adds
     .filter((item) => item.from > 0 || item.produce > 0)
-    .map((item) => `${item.line.color} 再占用 ${item.from}，再生产 ${item.produce}`)
+    .map((item) => `${item.line.color} 再占用 ${item.from}，再包装 ${item.produce}`)
     .join("；");
-  const withParts = [summary, partText ? `配件出库：${partText}` : "", makeText ? `一楼待产：${makeText}` : ""].filter(Boolean).join("。");
+  const withParts = [summary, partText ? `配件已分配：${partText}` : ""].filter(Boolean).join("。");
   pushEvent(order, user.name, "再排单确认", withParts || "再排单确认");
-  if (woId) {
-    const wo = db.workOrders.find((item) => item.id === woId);
-    notify(db, ["machine", "sales"], "新生产单", `${order.orderNo} 再排单，生产单 ${wo?.woNo}。${withParts}`, `/production/${woId}`);
+  if (inboundId) {
+    const ticket = db.inbounds.find((item) => item.id === inboundId);
+    notify(db, ["warehouse", "packaging", "sales"], "待入库", `${order.orderNo} 再排单已安排包装，请仓库确认入库 ${ticket?.ticketNo}。${withParts}`, `/warehouse/inbound/${inboundId}`);
   } else {
     notify(db, ["sales", "warehouse"], "待出库", `${order.orderNo} 再排单已占用库存，可以继续出库。${withParts}`, `/orders/${order.id}`);
   }
-  if (partText) notify(db, ["machine", "packaging"], "配件出库", `${order.orderNo} 再排单领用配件：${partText}。`, `/parts/stock`);
-  if (makeText) notify(db, ["machine", "packaging"], "配件待产", `${order.orderNo} 请一楼生产：${makeText}。`, `/production`);
   closeReadyWorkOrders(db, user.name, order);
-  return { woId };
+  return { inboundId };
 }
 
 function startWo(db: DB, user: Actor, id: string) {
@@ -1104,11 +1363,13 @@ function rejectInbound(db: DB, user: Actor, id: string, reason: string) {
     const order = mustOrder(db, ticket.orderId);
     for (const line of ticket.lines) {
       const orderLine = order.lines.find((item) => item.id === line.orderLineId);
-      if (orderLine) orderLine.producedQty = 0;
+      if (orderLine) orderLine.producedQty = Math.max(0, (orderLine.producedQty || 0) - (line.forOrderQty + line.excessQty));
     }
     order.awaitingInbound = db.inbounds.some((item) => item.orderId === order.id && item.status === "pending");
     pushEvent(order, user.name, "入库拒收", `${ticket.ticketNo}：${why}`);
-    notify(db, ["machine", "packaging"], "入库被拒", `${ticket.ticketNo}（${order.orderNo}）被拒收：${why}。请机器房重新报完工。`, `/production/${ticket.woId || ""}`);
+    const href = ticket.source === "pack" ? `/warehouse/inbound` : `/production/${ticket.woId || ""}`;
+    const tip = ticket.source === "pack" ? "请三楼重新安排包装入库。" : "请机器房重新报完工。";
+    notify(db, ticket.source === "pack" ? ["packaging"] : ["machine", "packaging"], "入库被拒", `${ticket.ticketNo}（${order.orderNo}）被拒收：${why}。${tip}`, href);
   }
 }
 
@@ -1688,6 +1949,7 @@ function closeReadyWorkOrders(db: DB, actorName: string, order: SalesOrder) {
   for (const wo of db.workOrders) {
     if (wo.orderId !== order.id) continue;
     if (wo.status !== "pending" && wo.status !== "in_progress") continue;
+    if (wo.lines.some((line) => line.qtyCompleted < line.qtyToProduce)) continue;
     wo.status = "completed";
     wo.completedAt = nowIso();
     wo.completedBy = actorName;
@@ -1711,11 +1973,19 @@ function reportPart(db: DB, user: Actor, payload: Record<string, any>) {
   const orderId = String(payload.orderId || "");
   const order = orderId ? db.orders.find((item) => item.id === orderId) : undefined;
   if (orderId && !order) throw new BizError("订单不存在");
-  const wo = order
-    ? db.workOrders.find((item) => item.id === String(payload.woId || "") && item.orderId === order.id) ||
-      db.workOrders.find((item) => item.orderId === order.id && (item.status === "pending" || item.status === "in_progress")) ||
-      db.workOrders.find((item) => item.orderId === order.id && item.status !== "cancelled")
-    : undefined;
+  const scheduleId = String(payload.scheduleId || "");
+  const schedule = scheduleId ? scheduleList(db).find((item) => item.id === scheduleId) : undefined;
+  if (scheduleId && !schedule) throw new BizError("排单不存在");
+  if (schedule && schedule.status !== "released") throw new BizError("这张排单还没确认");
+  const wo = schedule
+    ? db.workOrders.find((item) => item.id === String(payload.woId || "") && item.scheduleId === schedule.id) ||
+      db.workOrders.find((item) => item.scheduleId === schedule.id && item.status === "done_pending_inbound")
+    : order
+      ? db.workOrders.find((item) => item.id === String(payload.woId || "") && item.orderId === order.id) ||
+        db.workOrders.find((item) => item.orderId === order.id && (item.status === "pending" || item.status === "in_progress")) ||
+        db.workOrders.find((item) => item.orderId === order.id && item.status !== "cancelled")
+      : undefined;
+  if (schedule && !wo) throw new BizError("请先由一楼确认这张排单");
   if (wo?.status === "completed") throw new BizError("这张生产单已入库完成，不能再入库");
   const stock = getStock(db, "part", part.id, warehouseId);
   stock.onHand += qty;
@@ -1742,7 +2012,8 @@ function reportPart(db: DB, user: Actor, payload: Record<string, any>) {
     source: "part",
     status: "confirmed",
     orderId: order?.id,
-    orderNo: order?.orderNo,
+    orderNo: order?.orderNo || schedule?.scheduleNo,
+    scheduleId: schedule?.id,
     woId: wo?.id,
     woNo: wo?.woNo,
     lines: [
@@ -1781,6 +2052,24 @@ function reportPart(db: DB, user: Actor, payload: Record<string, any>) {
   });
   notify(db, ["machine", "packaging"], "配件入库", `${user.name} 入库 ${part.name} ${qty}${part.unit}，单号 ${ticket.ticketNo}。`, `/parts/stock`);
   if (order) closeReadyWorkOrders(db, user.name, order);
+  if (schedule && wo && wo.status === "done_pending_inbound" && scheduleAllIn(db, schedule)) {
+    wo.status = "completed";
+    wo.completedAt = nowIso();
+    wo.completedBy = user.name;
+    wo.completeNote = "配件已全部入库";
+    notify(db, ["machine", "packaging"], "入库完成", `${wo.woNo}（${schedule.scheduleNo}）配件已全部入库。`, "/production/finished");
+  }
+  if (order && wo && wo.status === "done_pending_inbound" && !(order.partMakes || []).some((item) => item.qty > 0)) {
+    const waitingGoods = db.inbounds.some((item) => item.woId === wo.id && item.source === "production" && item.status === "pending");
+    if (!waitingGoods) {
+      wo.status = "completed";
+      wo.completedAt = nowIso();
+      wo.completedBy = user.name;
+      wo.completeNote = "配件已全部入库";
+      pushEvent(order, user.name, "入库完成", `${wo.woNo} 配件已全部入库`);
+      notify(db, ["machine", "packaging"], "入库完成", `${wo.woNo}（${order.orderNo}）配件已全部入库。`, "/production/finished");
+    }
+  }
   return { inboundId: ticket.id };
 }
 
@@ -1925,12 +2214,14 @@ export function toPublic(db: DB, user: User, activeRole: Role): PublicState {
     parts: showParts ? db.parts : [],
     stocks: showParts ? db.stocks : db.stocks.filter((row) => row.itemType !== "part"),
     orders,
+    schedules: showParts ? db.schedules || [] : [],
     workOrders,
     inbounds: showParts ? db.inbounds : db.inbounds.filter((ticket) => ticket.source !== "part"),
     outbounds: db.outbounds,
     ledger: (showParts ? db.ledger : db.ledger.filter((entry) => entry.itemType !== "part")).slice(0, 300),
     notifications,
     unread: notifications.filter((note) => !note.read).length,
+    nextOrderNo: peekNextNo(db, "YZ"),
   };
 }
 
@@ -2000,6 +2291,21 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "schedule.reject":
       rejectSchedule(db, actor, String(payload.orderId || ""), String(payload.reason || ""));
+      break;
+    case "schedule.arrangeParts":
+      result = arrangeParts(db, actor, payload);
+      break;
+    case "schedule.save":
+      result = savePartSchedule(db, actor, payload);
+      break;
+    case "schedule.release":
+      result = releasePartSchedule(db, actor, String(payload.id || ""));
+      break;
+    case "schedule.allocate":
+      result = allocateInboundParts(db, actor, payload);
+      break;
+    case "partwo.confirm":
+      result = confirmPartJob(db, actor, payload);
       break;
     case "wo.start":
       startWo(db, actor, String(payload.id || ""));
@@ -2078,6 +2384,7 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       db.parts = fresh.parts;
       db.stocks = fresh.stocks;
       db.orders = fresh.orders;
+      db.schedules = fresh.schedules;
       db.workOrders = fresh.workOrders;
       db.inbounds = fresh.inbounds;
       db.outbounds = fresh.outbounds;
@@ -2243,6 +2550,7 @@ export function seed(): DB {
       stock("s_straw", "part", "part_straw", whPt.id, 150),
     ],
     orders: [demo],
+    schedules: [],
     workOrders: [],
     inbounds: [],
     outbounds: [],

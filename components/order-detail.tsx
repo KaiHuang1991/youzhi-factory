@@ -30,7 +30,8 @@ import {
 import type { OrderLine, Part, ProductPart, SalesOrder } from "@/lib/types";
 import { useStore } from "./shell";
 import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
-import { collectPartNeeds, PartBalanceTable } from "./part-balance";
+import { collectPartNeeds } from "./part-balance";
+import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { PartSearch } from "./part-picker";
 
 type Plan = Record<string, { from: number; produce: number }>;
@@ -59,8 +60,6 @@ export function OrderDetail({ id }: { id: string }) {
   const [ship, setShip] = useState<Record<string, number>>({});
   const [shipKey, setShipKey] = useState("");
   const [scheduleNote, setScheduleNote] = useState("");
-  const [partMake, setPartMake] = useState<Record<string, number>>({});
-  const touchedMake = useRef<Set<string>>(new Set());
   const [bomFor, setBomFor] = useState("");
   const [bomDraft, setBomDraft] = useState<{ productId: string; items: ProductPart[] } | null>(null);
   const [dialog, setDialog] = useState<"reject" | "decline" | "cancel" | "rejectShip" | null>(null);
@@ -80,7 +79,6 @@ export function OrderDetail({ id }: { id: string }) {
       const from = Math.min(avail, demand);
       next[line.id] = { from, produce: Math.max(0, demand - from) };
     }
-    touchedMake.current = new Set();
     setPlan(next);
     setPlanFor(order.id);
   }, [state, order, planFor]);
@@ -104,7 +102,11 @@ export function OrderDetail({ id }: { id: string }) {
     setShipKey(signature);
   }, [order, signature, shipKey]);
 
-  const scheduling = Boolean(order && state && can(state.me.activeRole, ["packaging"]) && (order.status === "pending_schedule" || order.reschedule) && planFor === order.id);
+  const scheduling =
+    !!state &&
+    !!order &&
+    can(state.me.activeRole, ["packaging"]) &&
+    (order.status === "pending_schedule" || !!order.reschedule);
 
   const partPlan = useMemo(() => {
     if (!state || !order) return { rows: [] as PartRow[], products: [] as ProductBom[] };
@@ -161,24 +163,6 @@ export function OrderDetail({ id }: { id: string }) {
     return { rows, products: [...products.values()] };
   }, [state, order, plan, bomDraft]);
 
-  const suggestKey = partPlan.rows.map((row) => `${row.partId}:${row.suggestMake}`).join("|");
-
-  useEffect(() => {
-    if (!scheduling) return;
-    setPartMake((current) => {
-      const next = { ...current };
-      let changed = false;
-      for (const row of partPlan.rows) {
-        if (touchedMake.current.has(row.partId)) continue;
-        if (next[row.partId] !== row.suggestMake) {
-          next[row.partId] = row.suggestMake;
-          changed = true;
-        }
-      }
-      return changed ? next : current;
-    });
-  }, [scheduling, suggestKey, partPlan.rows]);
-
   const problems = useMemo(() => {
     if (!state || !order || !scheduling) return [];
     const list: string[] = [];
@@ -193,15 +177,17 @@ export function OrderDetail({ id }: { id: string }) {
       if (item.from > avail) list.push(`${line.color} 可用只有 ${avail} 箱`);
       if (item.produce < demand - item.from) list.push(`${line.color} 实际生产不能小于短差`);
     }
-    for (const row of partPlan.rows) {
-      const qty = partMake[row.partId] || 0;
-      if (!Number.isInteger(qty) || qty < 0) list.push(`${row.name} 一楼待产须为非负整数`);
+    const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
+    for (const need of needs) {
+      const issued = (order.partIssues || []).filter((item) => item.partId === need.partId).reduce((sum, item) => sum + item.qty, 0);
+      if (need.qty > issued) list.push(`${need.name} 还差分配 ${need.qty - issued}${need.unit}，先分配齐再安排包装`);
     }
     return list;
-  }, [state, order, plan, partPlan.rows, partMake, scheduling]);
+  }, [state, order, plan, scheduling]);
 
   if (!state) return null;
   if (!order) return <PageHeader title="没有这张销售单" />;
+  const partRollup = rollupWaitingParts(state).rows;
 
   const role = state.me.activeRole;
   const whName = (warehouseId: string) => state.warehouses.find((item) => item.id === warehouseId)?.name || warehouseId;
@@ -214,22 +200,7 @@ export function OrderDetail({ id }: { id: string }) {
   };
   const wos = state.workOrders.filter((item) => item.orderId === order.id);
   const outbounds = state.outbounds.filter((item) => item.orderId === order.id);
-  const scheduleLabel =
-    order.reschedule ? "待再排单" : order.status === "schedule_rejected" ? "已驳回" : order.status === "pending_schedule" ? "待排单" : order.scheduleBy ? "已排单" : order.status === "cancelled" ? "未排单" : "已排单";
   const docs = [
-    ...(order.status === "draft"
-      ? []
-      : [
-          {
-            key: `schedule-${order.id}`,
-            kind: "排单",
-            no: order.orderNo,
-            status: scheduleLabel,
-            statusValue: order.reschedule || order.status === "pending_schedule" ? "pending_schedule" : order.status === "schedule_rejected" || order.status === "cancelled" ? order.status : "confirmed",
-            extra: order.scheduleBy ? `${order.scheduleBy} ${fmtTime(order.scheduleAt)}` : order.status === "schedule_rejected" ? order.rejectedReason || "" : "",
-            href: `/schedule/${order.id}`,
-          },
-        ]),
     ...wos.map((wo) => ({
       key: wo.id,
       kind: "生产单",
@@ -288,10 +259,9 @@ export function OrderDetail({ id }: { id: string }) {
         orderId: order!.id,
         note: scheduleNote,
         lines: order!.lines.map((line) => ({ lineId: line.id, qtyFromStock: plan[line.id].from, qtyToProduce: plan[line.id].produce })),
-        parts: partPlan.rows.filter((row) => row.outbound > 0).map((row) => ({ partId: row.partId, qty: row.outbound })),
-        partMakes: partPlan.rows.filter((row) => (partMake[row.partId] || 0) > 0).map((row) => ({ partId: row.partId, qty: partMake[row.partId] })),
+        parts: partPlan.rows.filter((row) => row.need > 0).map((row) => ({ partId: row.partId, qty: row.need })),
       },
-      adding ? "再排单已确认" : partPlan.rows.some((row) => row.outbound > 0 || (partMake[row.partId] || 0) > 0) ? "排单已确认，配件已按库存出库" : "排单已确认，库存已按占用数量预留",
+      adding ? "再排单已确认" : "已安排包装",
     );
     if (done.ok) setPlanFor("");
   }
@@ -360,6 +330,17 @@ export function OrderDetail({ id }: { id: string }) {
     downloadCsv(`${order.orderNo}.csv`, [`客户,${csvCell(order.customerName)}`, `单号,${csvCell(order.orderNo)}`, `合同金额,${orderAmount(order)}`, "", header.join(","), ...rows].join("\n"));
   }
   const partRows = scheduling ? [] : collectPartNeeds(state, order);
+  const assignNeeds = orderPartNeeds(order, state.products, state.parts, state.workOrders).map((line) => {
+    const issued = (order.partIssues || []).filter((item) => item.partId === line.partId).reduce((sum, item) => sum + item.qty, 0);
+    const part = state.parts.find((item) => item.id === line.partId);
+    const stock = part ? state.stocks.find((item) => item.itemType === "part" && item.itemId === part.id && item.warehouseId === part.warehouseId) : undefined;
+    const avail = stock ? stock.onHand - stock.reserved : 0;
+    return { ...line, issued, avail, left: Math.max(0, line.qty - issued) };
+  });
+  const assignLeft = assignNeeds.some((line) => line.left > 0);
+  const canAllocate = assignLeft && assignNeeds.every((line) => line.left <= line.avail);
+  const partsReady = assignNeeds.length === 0 || !assignLeft;
+  const needsBom = partPlan.products.some((product) => product.bom.length === 0);
   const partMakes = scheduling ? [] : (order.partMakes || []).filter((item) => item.qty > 0);
 
   return (
@@ -597,112 +578,120 @@ export function OrderDetail({ id }: { id: string }) {
         {scheduling ? (
           <div className="card" id="schedule">
             <div className="card-hd">
-              <span>排单确认</span>
-              <span className="links">
-                <button className="btn btn-sm" type="button" onClick={fillSuggest}>
-                  按建议填入
-                </button>
-                {order.remark.includes("演示") ? (
-                  <button className="btn btn-sm" type="button" onClick={fillDemo} data-testid="fill-demo">
-                    按演示改为产 10 箱
+              <span>{needsBom ? "① 先关联配件" : !partsReady ? "② 分配配件" : "③ 安排包装"}</span>
+              {partsReady ? (
+                <span className="links">
+                  <button className="btn btn-sm" type="button" onClick={fillSuggest}>
+                    按建议填入
                   </button>
-                ) : null}
-              </span>
+                  {order.remark.includes("演示") ? (
+                    <button className="btn btn-sm" type="button" onClick={fillDemo} data-testid="fill-demo">
+                      按演示改为产 10 箱
+                    </button>
+                  ) : null}
+                </span>
+              ) : null}
             </div>
             <div className="card-bd">
               <div className="hint">
-                {order.reschedule
-                  ? "这次只排还没覆盖的箱数，占用和生产都加在原来的数量上。已送货、已占用和未完成的生产单不会重算。实际生产可以大于短差，多出来的部分入库后进公共库存。"
-                  : "确认后立刻占用库存，仓库不用再点同意。实际生产可以大于短差。多出来的部分等仓库入库后进入公共库存，订单最多仍按需求送货。"}
+                {needsBom
+                  ? "这张单的产品还没关联配件。先点「关联配件」选好每个成品要用几个，再去排单页安排一楼。"
+                  : !partsReady
+                    ? "配件入库后，在这里或排单页点「分配」。分配齐了才能安排包装。缺配件请到排单页「安排一楼生产」。"
+                    : "包装由三楼自己做，不会回一楼。可占用现有成品，也可多包装进库存。确认后生成待入库单给二楼仓库。"}
               </div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>产品 / 颜色</th>
-                      <th className="num">{order.reschedule ? "还要排" : "需求"}</th>
-                      <th className="num">成品库存</th>
-                      <th className="num">占用库存</th>
-                      <th className="num">可用数量</th>
-                      <th className="num">{order.reschedule ? "再占用" : "本次占用"}</th>
-                      <th className="num">短差</th>
-                      <th className="num">建议待产</th>
-                      <th className="num">{order.reschedule ? "再生产" : "实际生产"}</th>
-                      <th className="num">本单份额</th>
-                      <th className="num">超额</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              {partsReady ? (
+                <>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>产品 / 颜色</th>
+                          <th className="num">{order.reschedule ? "还要排" : "需求"}</th>
+                          <th className="num">成品库存</th>
+                          <th className="num">占用库存</th>
+                          <th className="num">可用数量</th>
+                          <th className="num">{order.reschedule ? "再占用现有成品" : "占用现有成品"}</th>
+                          <th className="num">短差</th>
+                          <th className="num">建议包装</th>
+                          <th className="num">{order.reschedule ? "再包装箱数" : "本单包装箱数"}</th>
+                          <th className="num">本单份额</th>
+                          <th className="num">多包装进库存</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {order.lines.map((line) => {
+                          const item = plan[line.id] || { from: 0, produce: 0 };
+                          const stock = stockOf(line);
+                          const avail = stock.avail;
+                          const demand = demandOf(line);
+                          const shortfall = demand - item.from;
+                          const excess = Math.max(0, item.produce - shortfall);
+                          return (
+                            <tr key={line.id}>
+                              <td>
+                                {line.sku} {line.color}
+                              </td>
+                              <td className="num">{demand}</td>
+                              <td className="num">{stock.onHand}</td>
+                              <td className="num">{stock.reserved}</td>
+                              <td className="num">{avail}</td>
+                              <td className="num">
+                                <input
+                                  style={{ width: 72, marginLeft: "auto" }}
+                                  type="number"
+                                  min={0}
+                                  value={item.from}
+                                  disabled={demand <= 0}
+                                  data-testid={`reserve-${line.id}`}
+                                  onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, from: Number(event.target.value) } })}
+                                />
+                              </td>
+                              <td className="num">{shortfall}</td>
+                              <td className="num">{Math.max(0, shortfall)}</td>
+                              <td className="num">
+                                <input
+                                  style={{ width: 72, marginLeft: "auto" }}
+                                  type="number"
+                                  min={0}
+                                  value={item.produce}
+                                  disabled={demand <= 0}
+                                  data-testid={`produce-${line.id}`}
+                                  onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, produce: Number(event.target.value) } })}
+                                />
+                              </td>
+                              <td className="num">{Math.max(0, item.produce - excess)}</td>
+                              <td className="num">{excess}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className={problems.length ? "formula bad" : "formula"} style={{ marginTop: 12 }}>
                     {order.lines.map((line) => {
                       const item = plan[line.id] || { from: 0, produce: 0 };
-                      const stock = stockOf(line);
-                      const avail = stock.avail;
                       const demand = demandOf(line);
                       const shortfall = demand - item.from;
-                      const excess = Math.max(0, item.produce - shortfall);
+                      const excess = Math.max(0, item.produce - Math.max(0, shortfall));
+                      const forOrder = item.produce - excess;
                       return (
-                        <tr key={line.id}>
-                          <td>
-                            {line.sku} {line.color}
-                          </td>
-                          <td className="num">{demand}</td>
-                          <td className="num">{stock.onHand}</td>
-                          <td className="num">{stock.reserved}</td>
-                          <td className="num">{avail}</td>
-                          <td className="num">
-                            <input
-                              style={{ width: 72, marginLeft: "auto" }}
-                              type="number"
-                              min={0}
-                              value={item.from}
-                              disabled={demand <= 0}
-                              data-testid={`reserve-${line.id}`}
-                              onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, from: Number(event.target.value) } })}
-                            />
-                          </td>
-                          <td className="num">{shortfall}</td>
-                          <td className="num">{Math.max(0, shortfall)}</td>
-                          <td className="num">
-                            <input
-                              style={{ width: 72, marginLeft: "auto" }}
-                              type="number"
-                              min={0}
-                              value={item.produce}
-                              disabled={demand <= 0}
-                              data-testid={`produce-${line.id}`}
-                              onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, produce: Number(event.target.value) } })}
-                            />
-                          </td>
-                          <td className="num">{Math.max(0, item.produce - excess)}</td>
-                          <td className="num">{excess}</td>
-                        </tr>
+                        <div key={line.id}>
+                          {line.color}：需求 {demand} = 占用现有 {item.from} + 短差 {shortfall}；包装 {item.produce} = 本单 {forOrder} + 进库存 {excess}
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
-              <div className={problems.length ? "formula bad" : "formula"} style={{ marginTop: 12 }}>
-                {order.lines.map((line) => {
-                  const item = plan[line.id] || { from: 0, produce: 0 };
-                  const demand = demandOf(line);
-                  const shortfall = demand - item.from;
-                  const excess = Math.max(0, item.produce - Math.max(0, shortfall));
-                  const forOrder = item.produce - excess;
-                  return (
-                    <div key={line.id}>
-                      {line.color}：{order.reschedule ? "还要排" : "需求"} {demand} = 占用 {item.from} + 短差 {shortfall}；实际生产 {item.produce} = 本单份额 {forOrder} + 超额 {excess}
-                    </div>
-                  );
-                })}
-                <div>交付上限仍是订单需求。超额不会加到这张单的可送数量里。</div>
-                {problems.map((item) => (
-                  <div key={item}>{item}</div>
-                ))}
-              </div>
+                    <div>交付上限仍是订单需求。多包装进库存的部分不计入本单可送数量。</div>
+                    {problems.map((item) => (
+                      <div key={item}>{item}</div>
+                    ))}
+                  </div>
+                </>
+              ) : null}
               <div style={{ marginTop: 16 }}>
                 <div className="strong">配件</div>
                 <p className="muted" style={{ margin: "4px 0 8px" }}>
-                  按成品关联自动带出配件。本次需求 = 排产件数 × 每个成品用量。实际生产大于 0 时按实际生产；实际生产是 0 时按订单需求件数。库存够就出库，差额自动填到一楼待产，可以自己改。
+                  按成品关联带出配件。缺的到排单页安排一楼；入库后分配到本单，齐了才能安排包装。
                 </p>
                 {partPlan.products.map((product) => (
                   <div key={product.id} style={{ marginBottom: 12 }}>
@@ -739,7 +728,6 @@ export function OrderDetail({ id }: { id: string }) {
                           setBomDraft((current) => {
                             const prev = current && current.productId === product.id ? current.items.map((item) => `${item.partId}:${item.qty}`).join("|") : null;
                             if (prev === key) return current;
-                            touchedMake.current = new Set();
                             return { productId: product.id, items };
                           });
                         }}
@@ -750,7 +738,6 @@ export function OrderDetail({ id }: { id: string }) {
                         onSave={async (items) => {
                           const done = await act("product.bom", { productId: product.id, items }, "配件关联已保存");
                           if (done.ok) {
-                            touchedMake.current = new Set();
                             setBomFor("");
                             setBomDraft(null);
                           }
@@ -769,35 +756,28 @@ export function OrderDetail({ id }: { id: string }) {
                           <th>用量</th>
                           <th className="num">本次需求</th>
                           <th className="num">可用库存</th>
-                          <th className="num">本次出库</th>
-                          <th className="num">一楼待产</th>
+                          <th className="num">全部待排单</th>
+                          <th className="num">还差</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {partPlan.rows.map((row) => (
-                          <tr key={row.partId}>
-                            <td>
-                              {row.sku} {row.name}
-                              <div className="muted">{row.spec || "—"}</div>
-                            </td>
-                            <td className="muted">{row.sources.join("，")}</td>
-                            <td className="num">{row.need}</td>
-                            <td className={row.avail < row.need ? "num low" : "num"}>{row.avail}</td>
-                            <td className="num">{row.outbound}</td>
-                            <td className="num">
-                              <input
-                                style={{ width: 84, marginLeft: "auto" }}
-                                type="number"
-                                min={0}
-                                value={partMake[row.partId] ?? row.suggestMake}
-                                onChange={(event) => {
-                                  touchedMake.current.add(row.partId);
-                                  setPartMake({ ...partMake, [row.partId]: Number(event.target.value) });
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ))}
+                        {partPlan.rows.map((row) => {
+                          const across = partRollup.find((item) => item.partId === row.partId);
+                          const short = Math.max(0, row.need - row.avail);
+                          return (
+                            <tr key={row.partId}>
+                              <td>
+                                {row.sku} {row.name}
+                                <div className="muted">{row.spec || "—"}</div>
+                              </td>
+                              <td className="muted">{row.sources.join("，")}</td>
+                              <td className="num">{row.need}</td>
+                              <td className={row.avail < row.need ? "num low" : "num"}>{row.avail}</td>
+                              <td className="num">{across ? `${across.need}${row.unit}` : "—"}</td>
+                              <td className={short > 0 ? "num low" : "num"}>{short > 0 ? short : "齐"}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -813,9 +793,22 @@ export function OrderDetail({ id }: { id: string }) {
                 <button className="btn btn-danger" type="button" onClick={() => setDialog(order.reschedule ? "decline" : "reject")}>
                   {order.reschedule ? "退回" : "驳回"}
                 </button>
-                <button className="btn btn-primary" type="button" disabled={busy || problems.length > 0} data-testid="confirm-schedule" onClick={confirmSchedule}>
-                  {order.reschedule ? "确认再排单" : "确认排单并占用"}
-                </button>
+                {!partsReady && can(role, ["packaging"]) ? (
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    disabled={busy || !canAllocate}
+                    title={canAllocate ? "按这张订单所需一次分配" : assignLeft ? "库存不够，先安排一楼或等入库" : "已分配完"}
+                    onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
+                  >
+                    分配配件
+                  </button>
+                ) : null}
+                {partsReady ? (
+                  <button className="btn btn-primary" type="button" disabled={busy || problems.length > 0} data-testid="confirm-schedule" onClick={confirmSchedule}>
+                    {order.reschedule ? "确认再包装" : "安排包装"}
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -858,14 +851,62 @@ export function OrderDetail({ id }: { id: string }) {
           </div>
         ) : null}
 
-        {seesPartQty(role) && partRows.length > 0 ? (
+        {seesPartQty(role) && (partRows.length > 0 || assignNeeds.length > 0) ? (
           <div className="card">
-            <div className="card-hd">配件与库存</div>
+            <div className="card-hd">
+              <span>配件与库存</span>
+              {can(role, ["packaging"]) ? (
+                <button
+                  className="btn btn-sm btn-primary"
+                  type="button"
+                  disabled={busy || !canAllocate}
+                  title={canAllocate ? "按这张订单所需的配件一次分配" : assignLeft ? "库存不够这张订单所需的配件" : "这张订单的配件已经分配完"}
+                  onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
+                >
+                  分配
+                </button>
+              ) : null}
+            </div>
             <div className="card-bd">
               <p className="muted" style={{ marginTop: 0 }}>
-                这张单成品关联的全部配件。排单需要按排产件数计算。可用库存和一楼生产单上看到的是同一份，用来安排生产和补货。
+                订单需要按箱数计算。可用库存不少于这张订单还要的每一种配件时，分配按钮才能用；少一种就点不了。
               </p>
-              <PartBalanceTable rows={partRows} />
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>配件</th>
+                      <th>用量</th>
+                      <th className="num">订单需要</th>
+                      <th className="num">已分配</th>
+                      <th className="num">可用库存</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assignNeeds.map((line) => (
+                      <tr key={line.partId}>
+                        <td>
+                          {line.sku} {line.name}
+                          <div className="muted">{line.spec || "—"}</div>
+                        </td>
+                        <td className="muted">{partRows.find((row) => row.partId === line.partId)?.per || "—"}</td>
+                        <td className="num">
+                          {line.qty}
+                          {line.unit}
+                        </td>
+                        <td className="num">
+                          {line.issued}
+                          {line.unit}
+                        </td>
+                        <td className={line.left > line.avail ? "num low" : "num"}>
+                          {line.avail}
+                          {line.unit}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         ) : null}
@@ -1175,13 +1216,13 @@ export function OrderDetail({ id }: { id: string }) {
       {dialog === "cancel" ? (
         <ReasonDialog
           title="删除订单"
-          label="删除原因。订单会变为已取消，占用释放，单据仍留在列表里"
+          label="删除原因。订单会从列表里删除，占用释放，并通知排单"
           confirmText="确认删除"
           danger
           onClose={() => setDialog(null)}
           onConfirm={async (reason) => {
-            const done = await act("order.cancel", { id: order.id, reason }, "订单已取消，占用已释放");
-            if (done.ok) setDialog(null);
+            const done = await act("order.cancel", { id: order.id, reason }, "订单已删除，已通知排单");
+            if (done.ok) router.push("/orders");
           }}
         />
       ) : null}
@@ -1363,12 +1404,26 @@ function BomEditor({
     );
   }
 
+  function pickPart(key: string, partId: string) {
+    if (!partId) {
+      publish(rows.map((item) => (item.key === key ? { ...item, partId: "" } : item)));
+      return;
+    }
+    if (rows.some((item) => item.key !== key && item.partId === partId)) {
+      onInvalid("这个配件已经选过了，换一个");
+      return;
+    }
+    const next = rows.map((item) => (item.key === key ? { ...item, partId } : item));
+    if (partId && next.every((item) => item.partId)) next.push({ key: crypto.randomUUID(), partId: "", qty: "1" });
+    publish(next);
+  }
+
   return (
     <div className="card" style={{ marginBottom: 0 }}>
       <div className="card-bd">
         {rows.map((row) => (
           <div className="inline-inputs" key={row.key} style={{ marginBottom: 8, alignItems: "flex-start" }}>
-            <PartSearch parts={parts} partId={row.partId} onChange={(partId) => publish(rows.map((item) => (item.key === row.key ? { ...item, partId } : item)))} />
+            <PartSearch parts={parts} partId={row.partId} onChange={(partId) => pickPart(row.key, partId)} />
             <input
               style={{ marginTop: 0 }}
               value={row.qty}
@@ -1378,22 +1433,27 @@ function BomEditor({
             <span className="muted" style={{ marginTop: 6 }}>
               个 / 每个成品
             </span>
-            <button className="btn btn-sm" style={{ marginTop: 3 }} type="button" onClick={() => publish(rows.filter((item) => item.key !== row.key))}>
+            <button
+              className="btn btn-sm"
+              style={{ marginTop: 3 }}
+              type="button"
+              onClick={() => {
+                const next = rows.filter((item) => item.key !== row.key);
+                publish(next.length ? next : [{ key: "new", partId: "", qty: "1" }]);
+              }}
+            >
               去掉
             </button>
           </div>
         ))}
         <div className="links">
-          <button className="btn btn-sm" type="button" onClick={() => publish([...rows, { key: crypto.randomUUID(), partId: "", qty: "1" }])}>
-            加一个配件
-          </button>
           <button
             className="btn btn-sm btn-primary"
             type="button"
             disabled={busy}
             onClick={() => {
               const items = rows.filter((row) => row.partId).map((row) => ({ partId: row.partId, qty: Number(row.qty) }));
-              if (rows.length > 0 && items.length === 0) {
+              if (items.length === 0) {
                 onInvalid("请先选择配件");
                 return;
               }
@@ -1415,7 +1475,7 @@ function BomEditor({
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          输入名称就会列出配件。点颜色选定。图片在配件档案里编辑。
+          输入名称就会列出配件。点颜色选定。每个配件只选一次，选完自动多出一行继续选下一个。
         </p>
       </div>
     </div>

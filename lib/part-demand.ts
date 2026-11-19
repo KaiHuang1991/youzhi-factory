@@ -1,0 +1,174 @@
+import { lineUncovered, openForOrderQty } from "./format";
+
+type NeedLine = {
+  id: string;
+  productId: string;
+  boxCount: number;
+  packQty: number;
+  deliveredQty: number;
+  reservedRemaining: number;
+  orderPool: number;
+};
+
+type NeedOrder = {
+  id: string;
+  orderNo: string;
+  customerName: string;
+  status: string;
+  reschedule?: boolean;
+  lines: NeedLine[];
+  partIssues?: { partId: string; qty: number }[];
+};
+
+type NeedProduct = { id: string; bom?: { partId: string; qty: number }[] };
+type NeedPart = { id: string; sku: string; name: string; spec: string; unit: string; warehouseId: string };
+type NeedStock = { itemType: string; itemId: string; warehouseId: string; onHand: number; reserved: number };
+type NeedWo = { orderId: string; status: string; lines: { orderLineId: string; qtyForOrder: number }[] };
+
+export type PartRollupOrder = { orderId: string; orderNo: string; customerName: string; qty: number };
+
+export type PartRollup = {
+  partId: string;
+  sku: string;
+  name: string;
+  spec: string;
+  unit: string;
+  need: number;
+  avail: number;
+  short: number;
+  orders: PartRollupOrder[];
+};
+
+export function waitingPackOrders<T extends { status: string; reschedule?: boolean }>(orders: T[]) {
+  return orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule);
+}
+
+export function orderPartPieces(order: NeedOrder, line: NeedLine, workOrders: NeedWo[]) {
+  if (order.reschedule) return Math.max(0, lineUncovered(line, openForOrderQty(workOrders, order.id, line.id))) * line.packQty;
+  return line.boxCount * line.packQty;
+}
+
+export function orderPartNeeds(
+  order: NeedOrder,
+  products: NeedProduct[],
+  parts: NeedPart[],
+  workOrders: NeedWo[],
+) {
+  const rows = new Map<string, { partId: string; sku: string; name: string; spec: string; unit: string; qty: number }>();
+  for (const line of order.lines) {
+    const pieces = orderPartPieces(order, line, workOrders);
+    if (pieces <= 0) continue;
+    const product = products.find((item) => item.id === line.productId);
+    for (const link of product?.bom || []) {
+      const part = parts.find((item) => item.id === link.partId);
+      if (!part) continue;
+      const qty = pieces * Math.max(0, link.qty);
+      if (qty <= 0) continue;
+      const row = rows.get(part.id) || { partId: part.id, sku: part.sku, name: part.name, spec: part.spec, unit: part.unit, qty: 0 };
+      row.qty += qty;
+      rows.set(part.id, row);
+    }
+  }
+  return [...rows.values()];
+}
+
+export function rollupWaitingParts(input: {
+  orders: NeedOrder[];
+  products: NeedProduct[];
+  parts: NeedPart[];
+  stocks: NeedStock[];
+  workOrders: NeedWo[];
+}) {
+  const waiting = waitingPackOrders(input.orders);
+  const rows = new Map<string, PartRollup>();
+  const byOrder = new Map<string, Map<string, number>>();
+
+  function availOf(part: NeedPart) {
+    const stock = input.stocks.find((item) => item.itemType === "part" && item.itemId === part.id && item.warehouseId === part.warehouseId);
+    return stock ? stock.onHand - stock.reserved : 0;
+  }
+
+  for (const order of waiting) {
+    const mine = new Map<string, number>();
+    for (const line of order.lines) {
+      const pieces = orderPartPieces(order, line, input.workOrders);
+      if (pieces <= 0) continue;
+      const product = input.products.find((item) => item.id === line.productId);
+      for (const link of product?.bom || []) {
+        const part = input.parts.find((item) => item.id === link.partId);
+        if (!part) continue;
+        const qty = pieces * Math.max(0, link.qty);
+        if (qty <= 0) continue;
+        mine.set(part.id, (mine.get(part.id) || 0) + qty);
+        const row = rows.get(part.id) || {
+          partId: part.id,
+          sku: part.sku,
+          name: part.name,
+          spec: part.spec,
+          unit: part.unit,
+          need: 0,
+          avail: availOf(part),
+          short: 0,
+          orders: [],
+        };
+        row.need += qty;
+        const found = row.orders.find((item) => item.orderId === order.id);
+        if (found) found.qty += qty;
+        else row.orders.push({ orderId: order.id, orderNo: order.orderNo, customerName: order.customerName, qty });
+        rows.set(part.id, row);
+      }
+    }
+    byOrder.set(order.id, mine);
+  }
+
+  const list = [...rows.values()].map((row) => ({ ...row, short: Math.max(0, row.need - row.avail) }));
+  list.sort((a, b) => b.short - a.short || a.sku.localeCompare(b.sku));
+  const ready: Record<string, boolean> = {};
+  for (const order of waiting) {
+    const mine = byOrder.get(order.id) || new Map<string, number>();
+    ready[order.id] = [...mine.entries()].every(([partId, qty]) => {
+      const row = list.find((item) => item.partId === partId);
+      return qty <= (row?.avail || 0);
+    });
+  }
+  return { rows: list, ready };
+}
+
+export function partShortages(input: {
+  orders: NeedOrder[];
+  products: NeedProduct[];
+  parts: NeedPart[];
+  workOrders: NeedWo[];
+}) {
+  const rows = new Map<string, { partId: string; sku: string; name: string; spec: string; unit: string; short: number }>();
+  for (const order of waitingPackOrders(input.orders)) {
+    const own = new Map<string, { sku: string; name: string; spec: string; unit: string; qty: number }>();
+    for (const line of order.lines) {
+      const pieces = order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule
+        ? orderPartPieces(order, line, input.workOrders)
+        : Math.max(0, lineUncovered(line, openForOrderQty(input.workOrders, order.id, line.id))) * line.packQty;
+      if (pieces <= 0) continue;
+      const product = input.products.find((item) => item.id === line.productId);
+      for (const link of product?.bom || []) {
+        const part = input.parts.find((item) => item.id === link.partId);
+        if (!part) continue;
+        const qty = pieces * Math.max(0, link.qty);
+        if (qty <= 0) continue;
+        const row = own.get(part.id) || { sku: part.sku, name: part.name, spec: part.spec, unit: part.unit, qty: 0 };
+        row.qty += qty;
+        own.set(part.id, row);
+      }
+    }
+    for (const issue of order.partIssues || []) {
+      const row = own.get(issue.partId);
+      if (row) row.qty = Math.max(0, row.qty - issue.qty);
+    }
+    for (const [partId, row] of own) {
+      if (row.qty <= 0) continue;
+      const total = rows.get(partId) || { partId, sku: row.sku, name: row.name, spec: row.spec, unit: row.unit, short: 0 };
+      total.short += row.qty;
+      rows.set(partId, total);
+    }
+  }
+  return [...rows.values()].filter((row) => row.short > 0).sort((a, b) => b.short - a.short || a.sku.localeCompare(b.sku));
+}
