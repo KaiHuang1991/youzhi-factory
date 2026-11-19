@@ -674,7 +674,7 @@ function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>)
     const part = db.parts.find((item) => item.id === partId);
     if (!part) throw new BizError("配件不存在");
     const avail = partAvail(db, part);
-    if (avail < qty) throw new BizError(`${part.name} 可用只有 ${avail}${part.unit}，这张单还要 ${qty}${part.unit}，库存不够不能分配`);
+    if (avail < qty) throw new BizError(`订单所需配件未全部齐全：${part.name} 可用只有 ${avail}${part.unit}，还要 ${qty}${part.unit}`);
   }
   const text = issueScheduledParts(db, user, order, [...left.entries()].map(([partId, qty]) => ({ partId, qty })), true, "分配出库");
   pushEvent(order, user.name, "分配配件", text);
@@ -1328,12 +1328,27 @@ function confirmInbound(db: DB, user: Actor, payload: Record<string, any>) {
     }
     const poolSum = ticket.lines.reduce((sum, line) => sum + (line.actualForOrder || 0), 0);
     const excessSum = ticket.lines.reduce((sum, line) => sum + (line.actualExcess || 0), 0);
-    pushEvent(order, user.name, "入库确认", `${ticket.ticketNo}：本单池 +${poolSum} 箱，公共库存 +${excessSum} 箱${reason ? `。${reason}` : ""}`);
+    const demandLeft = order.lines.reduce((sum, line) => sum + Math.max(0, line.boxCount - line.deliveredQty), 0);
+    const readyNow =
+      !order.awaitingInbound &&
+      shortage.length === 0 &&
+      demandLeft > 0 &&
+      order.lines.every((line) => line.boxCount - line.deliveredQty - line.reservedRemaining - line.orderPool <= 0);
+    pushEvent(
+      order,
+      user.name,
+      "入库确认",
+      `${ticket.ticketNo}：本单池 +${poolSum} 箱，公共库存 +${excessSum} 箱${reason ? `。${reason}` : ""}${readyNow ? "。成品已全部备齐" : shortage.length ? `。仍欠：${order.shortageNote}` : ""}`,
+    );
     notify(
       db,
       ["sales", "packaging", "machine"],
-      "入库完成",
-      `${order.orderNo} 已确认 ${ticket.ticketNo}。本单可出货 ${poolSum} 箱，超额进入公共库存 ${excessSum} 箱。`,
+      readyNow ? "订单已备齐" : shortage.length ? "入库完成(未齐)" : "入库完成",
+      readyNow
+        ? `${order.orderNo} 仓库已确认 ${ticket.ticketNo}，成品全部备齐，可申请出库。本单可出货 ${poolSum} 箱。`
+        : shortage.length
+          ? `${order.orderNo} 已确认 ${ticket.ticketNo}，本单可出货 ${poolSum} 箱，但仍未全部备齐：${order.shortageNote}`
+          : `${order.orderNo} 已确认 ${ticket.ticketNo}。本单可出货 ${poolSum} 箱，超额进入公共库存 ${excessSum} 箱。`,
       `/orders/${order.id}`,
     );
   } else {
@@ -2167,6 +2182,16 @@ function markAll(db: DB, user: Actor) {
   }
 }
 
+function markPartsInboundTicket(db: DB, user: Actor, ticketNo: string) {
+  const no = ticketNo.trim();
+  if (!no) return;
+  for (const note of db.notifications) {
+    const match = (note.title === "配件入库" || note.href === "/parts/stock") && note.body.includes(no);
+    const visible = user.roles.includes("admin") || note.roles.some((role) => user.roles.includes(role));
+    if (match && visible && !note.readBy.includes(user.id)) note.readBy.push(user.id);
+  }
+}
+
 function seesNotification(user: User, roles: Role[]) {
   if (user.roles.includes("admin")) return true;
   return roles.some((role) => user.roles.includes(role));
@@ -2372,6 +2397,9 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "notify.readAll":
       markAll(db, actor);
+      break;
+    case "notify.readPartsInbound":
+      markPartsInboundTicket(db, actor, String(payload.ticketNo || ""));
       break;
     case "system.reset": {
       if (actor.activeRole !== "admin") throw new BizError("只有管理员可以恢复演示数据");

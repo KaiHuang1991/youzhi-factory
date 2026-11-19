@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { can, fmtTime } from "@/lib/format";
 import { orderPartNeeds, partShortages, rollupWaitingParts, waitingPackOrders } from "@/lib/part-demand";
-import { partReceived, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
-import type { InboundTicket, PartSchedule, WorkOrder } from "@/lib/types";
+import { orderPartsComplete, ordersReadyToAllocate, partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
@@ -35,25 +34,6 @@ function partAvailOf(state: { parts: { id: string; warehouseId: string }[]; stoc
   return row ? row.onHand - row.reserved : 0;
 }
 
-function orderCovered(state: Parameters<typeof partAvailOf>[0], needs: { partId: string; qty: number }[], issued: (partId: string) => number) {
-  const gaps = needs.map((line) => ({ partId: line.partId, left: Math.max(0, line.qty - issued(line.partId)) })).filter((line) => line.left > 0);
-  if (!gaps.length) return false;
-  return gaps.every((line) => partAvailOf(state, line.partId) >= line.left);
-}
-
-function stillWithFloor(schedules: PartSchedule[], inbounds: InboundTicket[], workOrders: WorkOrder[], partId: string) {
-  let sum = 0;
-  for (const ticket of schedules) {
-    if (ticket.status !== "released") continue;
-    if (scheduleStage(ticket, inbounds, workOrders) === "done") continue;
-    const line = ticket.lines.find((item) => item.partId === partId);
-    if (!line) continue;
-    const got = partReceived(inbounds, ticket.id)[partId] || 0;
-    sum += Math.max(0, line.qty - got);
-  }
-  return sum;
-}
-
 export function SchedulePage() {
   const { state, act, busy, notify } = useStore();
   const router = useRouter();
@@ -69,13 +49,14 @@ export function SchedulePage() {
   const suggested = shortages
     .map((row) => ({
       ...row,
-      suggest: Math.max(0, row.short - partAvailOf(state, row.partId) - stillWithFloor(state.schedules, state.inbounds, state.workOrders, row.partId)),
+      suggest: Math.max(0, row.short - partAvailOf(state, row.partId) - partsStillWithFloor(state.schedules, state.inbounds, state.workOrders, row.partId)),
     }))
     .filter((row) => row.suggest > 0 || row.short > 0);
   const orders = waitingPackOrders(state.orders).filter((order) => {
     const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
     return needs.some((line) => issuedQty(order, line.partId) < line.qty);
   });
+  const readyIds = new Set(ordersReadyToAllocate(state).map((order) => order.id));
   const orderView = pageOf(orders, orderPage);
   const saved = state.schedules
     .map((ticket) => {
@@ -180,7 +161,9 @@ export function SchedulePage() {
         </div>
       </div>
       <div className="card">
-        <div className="card-hd">② 待分配订单</div>
+        <div className="card-hd">
+          <span>② 待分配订单{readyIds.size > 0 ? ` · ${readyIds.size} 张可分配` : ""}</span>
+        </div>
         <div className="table-wrap">
           <table className="sheet">
             <thead>
@@ -196,11 +179,12 @@ export function SchedulePage() {
             <tbody>
               {orderView.slice.map((order) => {
                 const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
-                const covered = orderCovered(state, needs, (partId) => issuedQty(order, partId));
+                const complete = orderPartsComplete(order, state);
                 return (
-                  <tr key={order.id}>
+                  <tr key={order.id} className={complete ? "row-ready" : undefined}>
                     <td className="strong">
                       <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
+                      {complete ? <span className="ready-mark"> · 配件齐全可分配</span> : null}
                     </td>
                     <td>{order.customerName}</td>
                     <td>{order.orderDate}</td>
@@ -215,8 +199,8 @@ export function SchedulePage() {
                         <button
                           className="btn btn-sm btn-primary"
                           type="button"
-                          disabled={busy || !covered}
-                          title={covered ? "按这张订单所需的配件一次分配" : "库存不够这张订单所需的配件"}
+                          disabled={busy || !complete}
+                          title={complete ? "订单所需配件已全部齐全，可一次分配" : "订单所需配件未全部齐全，还不能分配"}
                           onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
                         >
                           分配

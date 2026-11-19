@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMPANY, NAV_EMOJI, ROLE_LABEL, groupNav, navFor } from "@/lib/format";
+import { COMPANY, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, ordersReadyForSales } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
-import { waitingPackOrders } from "@/lib/part-demand";
-import { scheduleStage } from "@/lib/schedule-doc";
+import { ordersReadyToPack } from "@/lib/part-demand";
+import { partsInboundBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
 import { watchTableResize } from "./table-resize";
 import { WorkspaceView, tabTitle } from "./workspace";
@@ -130,6 +130,8 @@ export function Shell({ children }: { children: ReactNode }) {
         return avail < part.stockLower;
       }).length
     : 0;
+  const partInboundUnread = state ? partsInboundBadge(state.notifications) : 0;
+  const partsStockWaiting = partInboundUnread + lowPartCount;
 
   async function switchRole(next: Role) {
     const res = await fetch("/api/auth/role", {
@@ -177,10 +179,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const packInboundWaiting = state
     ? state.inbounds.filter((ticket) => ticket.status === "pending" && ticket.source !== "part" && (ticket.source === "pack" || ticket.source === "production")).length
     : 0;
-  const scheduleWaiting = state
-    ? state.schedules.filter((ticket) => scheduleStage(ticket, state.inbounds, state.workOrders) !== "done").length +
-      waitingPackOrders(state.orders).filter((order) => !state.schedules.some((ticket) => ticket.sourceOrderId === order.id)).length
-    : 0;
+  const scheduleWaiting = state ? schedulePackagingBadge(state) : 0;
+  const packReadyCount = state ? ordersReadyToPack(state).length : 0;
+  const shipReadyCount = state ? ordersReadyForSales(state.orders).length : 0;
+  // 销售单角标只给业务/包装：销售看「全部备齐」，包装看「可包装」；仓库不显示，改看出库送货待确认数
+  const ordersBadge = role === "sales" ? shipReadyCount : role === "packaging" ? packReadyCount : role === "admin" ? shipReadyCount + packReadyCount : 0;
 
   return (
     <Ctx.Provider value={value}>
@@ -203,15 +206,17 @@ export function Shell({ children }: { children: ReactNode }) {
                       ? state.unread
                       : item.href === "/schedule" && scheduleWaiting > 0
                         ? scheduleWaiting
-                        : item.href === "/parts/stock" && lowPartCount > 0
-                          ? lowPartCount
-                          : item.href === "/warehouse/outbound" && outboundRequests > 0
-                            ? outboundRequests
-                            : item.href === "/warehouse/inbound" && packInboundWaiting > 0
-                              ? packInboundWaiting
-                              : boardBadge[item.href] > 0
-                                ? boardBadge[item.href]
-                                : 0;
+                        : item.href === "/orders" && ordersBadge > 0
+                          ? ordersBadge
+                          : item.href === "/parts/stock" && partsStockWaiting > 0
+                            ? partsStockWaiting
+                            : item.href === "/warehouse/outbound" && outboundRequests > 0
+                              ? outboundRequests
+                              : item.href === "/warehouse/inbound" && packInboundWaiting > 0
+                                ? packInboundWaiting
+                                : boardBadge[item.href] > 0
+                                  ? boardBadge[item.href]
+                                  : 0;
                   const classes = ["nav-item", active(item.href) ? "active" : "", badge > 0 ? "has-alert" : ""]
                     .filter(Boolean)
                     .join(" ");

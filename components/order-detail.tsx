@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPANY,
+  INBOUND_STATUS_LABEL,
   ORDER_STATUS_LABEL,
   OUTBOUND_STATUS_LABEL,
   WO_STATUS_LABEL,
@@ -21,6 +22,9 @@ import {
   openForOrderQty,
   money,
   orderAmount,
+  orderDemandLeft,
+  orderFullyReady,
+  orderReadyLabel,
   orderShippable,
   scheduleApplied,
   shanghaiDay,
@@ -199,27 +203,48 @@ export function OrderDetail({ id }: { id: string }) {
     return { onHand, reserved, avail: onHand - reserved };
   };
   const wos = state.workOrders.filter((item) => item.orderId === order.id);
+  const inbounds = state.inbounds.filter((item) => item.orderId === order.id && item.source !== "part");
   const outbounds = state.outbounds.filter((item) => item.orderId === order.id);
   const docs = [
     ...wos.map((wo) => ({
       key: wo.id,
       kind: "生产单",
       no: wo.woNo,
+      at: wo.createdAt || "",
       status: WO_STATUS_LABEL[wo.status],
       statusValue: wo.status,
       extra: wo.stocking ? "备货" : wo.lines.map((line) => line.color).join("、"),
       href: `/production/${wo.id}`,
     })),
+    ...inbounds.map((ticket) => ({
+      key: ticket.id,
+      kind: ticket.source === "pack" ? "包装入库" : "成品入库",
+      no: ticket.ticketNo,
+      at: ticket.createdAt,
+      status: INBOUND_STATUS_LABEL[ticket.status],
+      statusValue: ticket.status,
+      extra: ticket.lines
+        .map((line) => {
+          const qty =
+            ticket.status === "pending"
+              ? line.forOrderQty + line.excessQty
+              : (line.actualForOrder ?? line.forOrderQty) + (line.actualExcess ?? line.excessQty);
+          return `${line.spec || line.name} ${qty}箱`;
+        })
+        .join("；"),
+      href: `/warehouse/inbound/${ticket.id}`,
+    })),
     ...outbounds.map((ticket) => ({
       key: ticket.id,
       kind: "出库单",
       no: ticket.ticketNo,
+      at: ticket.createdAt,
       status: OUTBOUND_STATUS_LABEL[ticket.status],
       statusValue: ticket.status,
       extra: `${ticket.lines.reduce((sum, line) => sum + line.qty, 0)} 箱`,
       href: `/warehouse/outbound/${ticket.id}`,
     })),
-  ];
+  ].sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   const openRequest = outbounds.find((item) => item.status === "requested");
   const canShip = orderShippable(order) > 0;
   const scheduled = scheduleApplied(order.status);
@@ -356,8 +381,14 @@ export function OrderDetail({ id }: { id: string }) {
                 label={shipBucket(order) === "over" ? "超发货" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "部分交付" : ORDER_STATUS_LABEL[order.status]}
               />
               {shipBucket(order) === "over" ? null : <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "requested"} label={shipLabel(order)} />}
+              {partsReady && (order.status === "pending_schedule" || order.reschedule) && order.status !== "schedule_rejected" ? (
+                <span className="ready-mark">可包装</span>
+              ) : null}
               {order.reschedule ? <Tag value="pending_schedule" label="待再排单" /> : null}
               {order.awaitingInbound ? <Tag value="await" label="生产完成(待入库)" /> : null}
+              {!order.awaitingInbound && orderFullyReady(order) ? <span className="ready-mark">全部备齐</span> : null}
+              {!order.awaitingInbound && !orderFullyReady(order) && orderShippable(order) > 0 ? <Tag value="partial_delivered" label="部分可出" /> : null}
+              {!order.awaitingInbound && orderReadyLabel(order) === "未备齐" ? <Tag value="await" label="未备齐" /> : null}
               <button className="btn" type="button" onClick={() => window.print()}>
                 打印送货清单
               </button>
@@ -371,6 +402,19 @@ export function OrderDetail({ id }: { id: string }) {
         />
         {order.status === "schedule_rejected" ? <div className="hint">排单被驳回：{order.rejectedReason}。销售改单后可以重新提交。</div> : null}
         {order.shortageNote ? <div className="hint">欠产：{order.shortageNote}。已入库的部分可以先送，未齐的数量不会自动补进库存。</div> : null}
+        {scheduleApplied(order.status) && orderDemandLeft(order) > 0 ? (
+          <div className={orderFullyReady(order) ? "hint hint-ok" : "hint"}>
+            {order.awaitingInbound
+              ? `备货进度：仓库待确认入库。待送 ${orderDemandLeft(order)} 箱，当前可出 ${orderShippable(order)} 箱。`
+              : orderFullyReady(order)
+                ? `备货进度：全部备齐。待送 ${orderDemandLeft(order)} 箱均可申请出库（可出 ${orderShippable(order)} 箱）。`
+                : `备货进度：未全部备齐。待送 ${orderDemandLeft(order)} 箱，当前可出 ${orderShippable(order)} 箱${
+                    order.lines.some((line) => lineUncovered(line) > 0)
+                      ? `，尚缺 ${order.lines.reduce((sum, line) => sum + lineUncovered(line), 0)} 箱`
+                      : ""
+                  }。`}
+          </div>
+        ) : null}
         {order.status === "cancelled" ? <div className="hint">订单已取消。{order.cancelReason}</div> : null}
 
         <div className="card">
@@ -450,6 +494,8 @@ export function OrderDetail({ id }: { id: string }) {
                       <th className="num" title="包装确认的实际生产">实产</th>
                       <th className="num" title="实产 − 短差，入库后进公共库存">超额</th>
                       <th className="num" title="仓库入库后只服务本单">本单池</th>
+                      <th className="num" title="占用剩余 + 本单池，且不超过未送需求">可出</th>
+                      <th>备齐</th>
                     </>
                   ) : null}
                   <th>备注</th>
@@ -490,6 +536,20 @@ export function OrderDetail({ id }: { id: string }) {
                           <td className="num">{line.qtyToProduce}</td>
                           <td className="num">{lineExcess(line)}</td>
                           <td className="num">{line.orderPool}</td>
+                          <td className="num">{lineShippable(line)}</td>
+                          <td>
+                            {line.deliveredQty >= line.boxCount ? (
+                              <span className="mz-ok">已送完</span>
+                            ) : lineUncovered(line) <= 0 ? (
+                              <span className="ready-mark">已备齐</span>
+                            ) : lineShippable(line) > 0 ? (
+                              <span className="mz-mid">部分</span>
+                            ) : order.awaitingInbound ? (
+                              <span className="mz-bad">待入库</span>
+                            ) : (
+                              <span className="mz-bad">未齐</span>
+                            )}
+                          </td>
                         </>
                       ) : null}
                       <td>{line.remark}</td>
@@ -519,6 +579,8 @@ export function OrderDetail({ id }: { id: string }) {
                       <td />
                       <td />
                       <td />
+                      <td className="num">{orderShippable(order)}</td>
+                      <td>{orderFullyReady(order) ? <span className="ready-mark">全部备齐</span> : null}</td>
                     </>
                   ) : null}
                   <td />
@@ -798,7 +860,7 @@ export function OrderDetail({ id }: { id: string }) {
                     className="btn btn-primary"
                     type="button"
                     disabled={busy || !canAllocate}
-                    title={canAllocate ? "按这张订单所需一次分配" : assignLeft ? "库存不够，先安排一楼或等入库" : "已分配完"}
+                    title={canAllocate ? "订单所需配件已全部齐全，可一次分配" : assignLeft ? "订单所需配件未全部齐全，还不能分配" : "已分配完"}
                     onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
                   >
                     分配配件
@@ -860,7 +922,7 @@ export function OrderDetail({ id }: { id: string }) {
                   className="btn btn-sm btn-primary"
                   type="button"
                   disabled={busy || !canAllocate}
-                  title={canAllocate ? "按这张订单所需的配件一次分配" : assignLeft ? "库存不够这张订单所需的配件" : "这张订单的配件已经分配完"}
+                  title={canAllocate ? "订单所需配件已全部齐全，可一次分配" : assignLeft ? "订单所需配件未全部齐全，还不能分配" : "这张订单的配件已经分配完"}
                   onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
                 >
                   分配

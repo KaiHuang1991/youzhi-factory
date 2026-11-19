@@ -357,73 +357,45 @@ export function InboundDetail({ id }: { id: string }) {
 
   if (!state) return null;
   if (!ticket) return <PageHeader title="没有这张入库单" />;
-  if (ticket.source === "pack") {
-    return (
-      <div>
-        <PageHeader
-          title={ticket.ticketNo}
-          desc={`${ticket.createdBy} 于 ${fmtTime(ticket.createdAt)} 开单`}
-          extra={
-            <>
-              <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
-              <Link className="btn" href="/warehouse/inbound">
-                返回
-              </Link>
-            </>
-          }
-        />
-        <div className="card">
-          <div className="card-hd">入库产品</div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>产品</th>
-                  <th>颜色</th>
-                  <th className="num">数量(箱)</th>
-                  <th>仓库</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ticket.lines.map((line) => (
-                  <tr key={line.id}>
-                    <td>{line.name}</td>
-                    <td>{line.spec || "—"}</td>
-                    <td className="num">{line.actualExcess ?? line.excessQty}</td>
-                    <td>{state.warehouses.find((item) => item.id === line.warehouseId)?.name || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
-  }
   const editable = ticket.status === "pending" && can(state.me.activeRole, ["warehouse"]);
+  const packTicket = ticket.source === "pack";
   const whOf = (line: InboundLine) => state.warehouses.filter((item) => item.kind === (line.itemType === "part" ? "parts" : "finished"));
 
   return (
     <div>
       <PageHeader
         title={ticket.ticketNo}
-        desc={ticket.orderNo ? `销售单 ${ticket.orderNo}` : "配件入库"}
+        desc={
+          ticket.orderNo
+            ? `销售单 ${ticket.orderNo}`
+            : packTicket
+              ? `${ticket.createdBy} 于 ${fmtTime(ticket.createdAt)} 开单`
+              : "配件入库"
+        }
         extra={
           <>
             <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
             {ticket.woId ? <Link className="btn" href={`/production/${ticket.woId}`}>生产单</Link> : null}
             {ticket.orderId ? <Link className="btn" href={`/orders/${ticket.orderId}`}>销售单</Link> : null}
+            <Link className="btn" href="/warehouse/inbound">
+              返回
+            </Link>
           </>
         }
       />
-      <div className="hint">本单份额只进入这张销售单的可出货池，不进公共库存。超额确认后才能被以后的订单占用。实收可以少于报完工，但要写原因。</div>
+      <div className="hint">
+        {packTicket
+          ? "仓库填写实收箱数后确认入库。本单份额进入可出货池，超额进入公共库存；实收少于应收时请填写原因。"
+          : "本单份额只进入这张销售单的可出货池，不进公共库存。超额确认后才能被以后的订单占用。实收可以少于报完工，但要写原因。"}
+      </div>
       <div className="card">
+        <div className="card-hd">{packTicket ? "入库产品" : null}</div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>物料</th>
-                <th>规格</th>
+                <th>{packTicket ? "产品" : "物料"}</th>
+                <th>{packTicket ? "颜色" : "规格"}</th>
                 <th className="num">本单应收</th>
                 <th className="num">超额应收</th>
                 <th className="num">本单实收</th>
@@ -443,6 +415,7 @@ export function InboundDetail({ id }: { id: string }) {
                     <td className="num">
                       {editable ? (
                         <input
+                          className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
                           type="number"
                           min={0}
@@ -457,10 +430,12 @@ export function InboundDetail({ id }: { id: string }) {
                     <td className="num">
                       {editable ? (
                         <input
+                          className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
                           type="number"
                           min={0}
                           value={value.excess}
+                          data-testid={`in-ex-${line.id}`}
                           onChange={(event) => setVals({ ...vals, [line.id]: { ...value, excess: Number(event.target.value) } })}
                         />
                       ) : (
@@ -533,7 +508,8 @@ export function InboundDetail({ id }: { id: string }) {
           danger
           onClose={() => setRejecting(false)}
           onConfirm={async (text) => {
-            const done = await act("inbound.reject", { id: ticket.id, reason: text }, "已拒收，机器房可重新报完工");
+            const tip = packTicket ? "已拒收，请三楼重新安排包装入库" : "已拒收，机器房可重新报完工";
+            const done = await act("inbound.reject", { id: ticket.id, reason: text }, tip);
             if (done.ok) setRejecting(false);
           }}
         />

@@ -303,6 +303,7 @@ input:focus, select:focus, textarea:focus {
 .banner-err { background: #fde8e6; border: 1px solid #f0a8a4; color: #8f141c; }
 .banner button { border: 0; background: transparent; font-size: 16px; line-height: 1; color: inherit; }
 .hint { background: #fff4d6; border: 1px solid #e6c36a; color: #6b3a00; padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; line-height: 1.6; }
+.hint.hint-ok { background: #e8f6e3; border-color: #8fca8a; color: #146c2e; }
 .formula { background: #e8f6e3; border: 1px solid #9dcea6; color: #135200; padding: 10px 12px; border-radius: 6px; line-height: 1.7; }
 .formula.bad { background: #fde8e6; border-color: #f0a8a4; color: #8f141c; }
 .steps { display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-bottom: 12px; }
@@ -336,6 +337,8 @@ input:focus, select:focus, textarea:focus {
 .loading { padding: 48px 16px; text-align: center; color: var(--muted); }
 .low { color: var(--danger); font-weight: 650; }
 tr.need-make td { background: #ffd9d6; color: #10202c; }
+tr.row-ready td { background: #e8f6e3; color: #10202c; }
+.ready-mark { color: #146c2e; font-weight: 700; }
 .links { display: flex; gap: 10px; flex-wrap: wrap; }
 .todo { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .notice { padding: 10px 12px; border-bottom: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; }

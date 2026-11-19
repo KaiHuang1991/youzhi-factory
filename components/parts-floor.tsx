@@ -207,6 +207,14 @@ function PartInboundRecords() {
   const [remove, setRemove] = useState<{ id: string; ticketNo: string; name: string; qty: number; unit: string; gone: boolean } | null>(null);
   if (!state) return null;
   const canIn = can(state.me.activeRole, ["machine"]);
+  const unreadNos = new Set(
+    state.notifications
+      .filter((note) => !note.read && (note.title === "配件入库" || note.href === "/parts/stock"))
+      .flatMap((note) => {
+        const found = note.body.match(/单号\s*([A-Za-z0-9]+)/);
+        return found ? [found[1]] : [];
+      }),
+  );
   const tickets = state.inbounds.filter((ticket) => {
     if (ticket.source !== "part") return false;
     if (!textHit(ticket.ticketNo, queryOf(values, "ticketNo"))) return false;
@@ -217,9 +225,15 @@ function PartInboundRecords() {
     return true;
   });
   const view = pageOf(tickets, page, PART_PAGE);
+
+  async function openTicket(ticketNo: string) {
+    if (!unreadNos.has(ticketNo)) return;
+    await act("notify.readPartsInbound", { ticketNo });
+  }
+
   return (
     <div className="card">
-      <div className="card-hd">入库记录</div>
+      <div className="card-hd">入库记录{unreadNos.size > 0 ? ` · ${unreadNos.size} 条未读` : ""}</div>
       <FilterPanel
         idPrefix="part-in"
         fields={[
@@ -257,9 +271,18 @@ function PartInboundRecords() {
               const qty = ticket.lines.reduce((sum, line) => sum + (line.actualForOrder ?? line.forOrderQty), 0);
               const editable = canIn && (ticket.status === "confirmed" || ticket.status === "partial") && ticket.lines.length === 1;
               const partGone = editable && !state.parts.some((part) => part.id === ticket.lines[0].itemId);
+              const unread = unreadNos.has(ticket.ticketNo);
               return (
-                <tr key={ticket.id}>
-                  <td className="strong">{ticket.ticketNo}</td>
+                <tr
+                  key={ticket.id}
+                  className={unread ? "click row-ready" : "click"}
+                  title={unread ? "点击查看并清除提醒" : undefined}
+                  onClick={() => openTicket(ticket.ticketNo)}
+                >
+                  <td className="strong">
+                    {ticket.ticketNo}
+                    {unread ? <span className="ready-mark"> · 新入库</span> : null}
+                  </td>
                   <td>{ticket.lines.map((line) => line.name).join("，")}</td>
                   <td className="num">{qty}</td>
                   <td>
@@ -270,7 +293,7 @@ function PartInboundRecords() {
                   <td className="muted">{ticket.reason || "—"}</td>
                   <td>
                     {editable ? (
-                      <span className="links">
+                      <span className="links" onClick={(event) => event.stopPropagation()}>
                         {partGone ? null : (
                           <button
                             className="btn btn-sm"
@@ -464,10 +487,12 @@ export function PartsStockPage() {
   if (!seesPartQty(state.me.activeRole)) return <PageHeader title="配件库存" desc="配件数量只对一楼和三楼开放。" />;
   const moves = state.ledger.filter((entry) => entry.itemType === "part" && textHit(entry.note, queryOf(moveFilter, "note")) && dateHit(entry.at, moveFilter.from || "", moveFilter.to || ""));
   const moveView = pageOf(moves, movePage, PART_PAGE);
+  const unreadInbound = state.notifications.filter((note) => !note.read && (note.title === "配件入库" || note.href === "/parts/stock")).length;
 
   return (
     <div>
-      <PageHeader title="配件库存" desc="一楼入库后在这里增加。三楼排单确认时，按填写的领用数量从这里出库。" />
+      <PageHeader title="配件库存" desc="一楼入库后在这里增加。点「入库记录」里的单号查看后，侧栏数字才会消失。" />
+      {unreadInbound > 0 ? <div className="hint">有 {unreadInbound} 条新入库提醒，请点击右侧入库记录查看。</div> : null}
       <div className="grid-2">
         <PartStockCard />
         <PartInboundRecords />

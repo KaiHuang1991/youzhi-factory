@@ -1760,7 +1760,7 @@
       "itemId": "v_ab_mix",
       "productId": "p_ab8005",
       "warehouseId": "wh_fg",
-      "onHand": 0,
+      "onHand": 1,
       "reserved": 0
     },
     {
@@ -1831,7 +1831,7 @@
       "itemType": "part",
       "itemId": "part_sheet_002",
       "warehouseId": "wh_pt",
-      "onHand": 0,
+      "onHand": 5200,
       "reserved": 0
     },
     {
@@ -1839,7 +1839,7 @@
       "itemType": "part",
       "itemId": "part_sheet_001",
       "warehouseId": "wh_pt",
-      "onHand": 0,
+      "onHand": 4880,
       "reserved": 0
     },
     {
@@ -1855,39 +1855,1082 @@
       "itemType": "part",
       "itemId": "part_sheet_012",
       "warehouseId": "wh_pt",
-      "onHand": 0,
+      "onHand": 5200,
       "reserved": 0
     }
   ],
-  "orders": [],
-  "workOrders": [],
-  "inbounds": [],
-  "outbounds": [],
-  "ledger": [],
-  "notifications": [],
+  "orders": [
+    {
+      "id": "o_718c3252e27e",
+      "orderNo": "YZ202611190005",
+      "customerId": "c_wen",
+      "customerName": "闻莺贸易",
+      "contact": "闻小姐 13700003333",
+      "address": "金华市婺城区双龙南街 18 号",
+      "orderDate": "2026-11-19",
+      "planDate": "",
+      "status": "fully_delivered",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-11-19T15:01:28.128Z",
+      "updatedAt": "2026-11-19T15:07:14.608Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 0,
+          "qtyToProduce": 20,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 20,
+          "producedQty": 20,
+          "receivedForOrder": 20,
+          "receivedExcess": 0,
+          "id": "l_27e2a7ae0cf3",
+          "productId": "p_bl240",
+          "variantId": "v_bl_clear",
+          "productName": "宽口玻璃奶瓶 240ml",
+          "sku": "BL-240",
+          "color": "透明",
+          "packQty": 40,
+          "boxCount": 20,
+          "unitPrice": 8.5,
+          "weight": 6.2,
+          "outerSize": "48×32×28cm",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "partIssues": [
+        {
+          "id": "pi_3a188127ccbd",
+          "partId": "part_sheet_002",
+          "sku": "PJ-002",
+          "name": "组合把",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 800
+        },
+        {
+          "id": "pi_ee668f5699d9",
+          "partId": "part_sheet_012",
+          "sku": "PJ-012",
+          "name": "大小元彩盖",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 800
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-11-19T15:07:14.608Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202611190003 确认 20 箱。已送 20/20 箱"
+        },
+        {
+          "at": "2026-11-19T15:06:37.480Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202611190003 申请 20 箱"
+        },
+        {
+          "at": "2026-11-19T15:05:24.849Z",
+          "actor": "陈仓管",
+          "action": "入库确认",
+          "detail": "RK202611190011：本单池 +20 箱，公共库存 +0 箱。成品已全部备齐"
+        },
+        {
+          "at": "2026-11-19T15:04:51.747Z",
+          "actor": "林包装",
+          "action": "安排包装",
+          "detail": "透明：需求 20，占用 0，建议 20，实产 20，本单 20，超额 0。配件已分配：组合把 800个，大小元彩盖 800个。待入库 RK202611190011：透明 本单 20 箱 / 超额 0 箱"
+        },
+        {
+          "at": "2026-11-19T15:03:50.782Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "组合把 800个，大小元彩盖 800个"
+        },
+        {
+          "at": "2026-11-19T15:01:28.128Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-19T15:01:28.128Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-19T15:01:28.128Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-11-19T15:01:28.128Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-11-19T15:04:51.747Z",
+      "scheduleNote": "",
+      "partMakes": []
+    },
+    {
+      "id": "o_b42cf348a07d",
+      "orderNo": "YZ202611190004",
+      "customerId": "c_cai",
+      "customerName": "蔡合成",
+      "contact": "蔡先生 13900002222",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "orderDate": "2026-11-19",
+      "planDate": "",
+      "status": "closed",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-11-19T12:59:25.404Z",
+      "updatedAt": "2026-11-19T15:00:14.062Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 0,
+          "qtyToProduce": 1,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 1,
+          "producedQty": 1,
+          "receivedForOrder": 1,
+          "receivedExcess": 0,
+          "id": "l_467cc48351cc",
+          "productId": "p_ab8005",
+          "variantId": "v_ab_mix",
+          "productName": "大扣宽口奶瓶3件套",
+          "sku": "AB-8005",
+          "color": "混装",
+          "packQty": 120,
+          "boxCount": 1,
+          "unitPrice": 2.8,
+          "weight": 8.6,
+          "outerSize": "52×38×42cm",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "partIssues": [
+        {
+          "id": "pi_d7ec4e6ba13c",
+          "partId": "part_sheet_001",
+          "sku": "PJ-001",
+          "name": "组合把",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 120
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-11-19T15:00:14.062Z",
+          "actor": "黄佳萍",
+          "action": "关闭",
+          "detail": "订单关闭"
+        },
+        {
+          "at": "2026-11-19T14:58:21.194Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202611190002 确认 1 箱。已送 1/1 箱"
+        },
+        {
+          "at": "2026-11-19T14:57:38.621Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202611190002 申请 1 箱"
+        },
+        {
+          "at": "2026-11-19T14:46:46.272Z",
+          "actor": "陈仓管",
+          "action": "入库确认",
+          "detail": "RK202611190007：本单池 +1 箱，公共库存 +0 箱"
+        },
+        {
+          "at": "2026-11-19T14:23:47.824Z",
+          "actor": "林包装",
+          "action": "安排包装",
+          "detail": "混装：需求 1，占用 0，建议 1，实产 1，本单 1，超额 0。配件已分配：组合把 120个。待入库 RK202611190007：混装 本单 1 箱 / 超额 0 箱"
+        },
+        {
+          "at": "2026-11-19T14:21:12.962Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "组合把 120个"
+        },
+        {
+          "at": "2026-11-19T12:59:25.404Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-11-19T12:59:25.404Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-19T12:59:25.404Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-11-19T12:59:25.404Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-11-19T14:23:47.824Z",
+      "scheduleNote": "",
+      "partMakes": []
+    }
+  ],
+  "workOrders": [
+    {
+      "id": "w_04d2df95cc7a",
+      "woNo": "SC202611190007",
+      "orderId": "",
+      "orderNo": "PD202611190004",
+      "scheduleId": "pd_ddedae805f6a",
+      "status": "completed",
+      "stocking": false,
+      "lines": [],
+      "createdAt": "2026-11-19T15:02:48.181Z",
+      "startedAt": "2026-11-19T15:02:48.181Z",
+      "startedBy": "周机修",
+      "completedAt": "2026-11-19T15:03:00.917Z",
+      "completedBy": "周机修",
+      "completeNote": "配件已全部入库"
+    },
+    {
+      "id": "w_af3eae8f6f01",
+      "woNo": "SC202611190006",
+      "orderId": "",
+      "orderNo": "PD202611190002",
+      "scheduleId": "pd_71ea97e0fc5f",
+      "status": "completed",
+      "stocking": false,
+      "lines": [],
+      "createdAt": "2026-11-19T13:32:35.728Z",
+      "startedAt": "2026-11-19T13:32:35.728Z",
+      "startedBy": "周机修",
+      "completedAt": "2026-11-19T13:33:50.868Z",
+      "completedBy": "周机修",
+      "completeNote": "配件已全部入库"
+    },
+    {
+      "id": "w_6141265451eb",
+      "woNo": "SC202611190005",
+      "orderId": "",
+      "orderNo": "PD202611190003",
+      "scheduleId": "pd_d66d2984bf59",
+      "status": "done_pending_inbound",
+      "stocking": false,
+      "lines": [],
+      "createdAt": "2026-11-19T13:32:33.274Z",
+      "startedAt": "2026-11-19T13:32:33.274Z",
+      "startedBy": "周机修"
+    }
+  ],
+  "inbounds": [
+    {
+      "id": "i_7c227ee39613",
+      "ticketNo": "RK202611190011",
+      "source": "pack",
+      "status": "confirmed",
+      "orderId": "o_718c3252e27e",
+      "orderNo": "YZ202611190005",
+      "lines": [
+        {
+          "id": "il_cb9fe663e6fb",
+          "itemType": "variant",
+          "itemId": "v_bl_clear",
+          "productId": "p_bl240",
+          "name": "BL-240 宽口玻璃奶瓶 240ml",
+          "spec": "透明",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 20,
+          "excessQty": 0,
+          "orderLineId": "l_27e2a7ae0cf3",
+          "actualForOrder": 20,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-19T15:04:51.747Z",
+      "createdBy": "林包装",
+      "confirmedAt": "2026-11-19T15:05:24.849Z",
+      "confirmedBy": "陈仓管",
+      "reason": ""
+    },
+    {
+      "id": "i_47b78af362a3",
+      "ticketNo": "RK202611190010",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202611190004",
+      "scheduleId": "pd_ddedae805f6a",
+      "woId": "w_04d2df95cc7a",
+      "woNo": "SC202611190007",
+      "lines": [
+        {
+          "id": "il_dfbd9bb70032",
+          "itemType": "part",
+          "itemId": "part_sheet_012",
+          "name": "PJ-012 大小元彩盖",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 6000,
+          "excessQty": 0,
+          "actualForOrder": 6000,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-19T15:03:00.917Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-11-19T15:03:00.917Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_38383eeb6a1c",
+      "ticketNo": "RK202611190009",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202611190004",
+      "scheduleId": "pd_ddedae805f6a",
+      "woId": "w_04d2df95cc7a",
+      "woNo": "SC202611190007",
+      "lines": [
+        {
+          "id": "il_6ff92cb2db3c",
+          "itemType": "part",
+          "itemId": "part_sheet_002",
+          "name": "PJ-002 组合把",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 6000,
+          "excessQty": 0,
+          "actualForOrder": 6000,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-19T15:02:59.865Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-11-19T15:02:59.865Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_aa52a1da4bdd",
+      "ticketNo": "RK202611190008",
+      "source": "pack",
+      "status": "confirmed",
+      "lines": [
+        {
+          "id": "il_00f95ff6e4cd",
+          "itemType": "variant",
+          "itemId": "v_ab_mix",
+          "productId": "p_ab8005",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 0,
+          "excessQty": 1,
+          "actualForOrder": 0,
+          "actualExcess": 1
+        }
+      ],
+      "createdAt": "2026-11-19T14:42:25.307Z",
+      "createdBy": "陈仓管",
+      "confirmedAt": "2026-11-19T14:42:25.307Z",
+      "confirmedBy": "陈仓管"
+    },
+    {
+      "id": "i_01c27b092535",
+      "ticketNo": "RK202611190007",
+      "source": "pack",
+      "status": "confirmed",
+      "orderId": "o_b42cf348a07d",
+      "orderNo": "YZ202611190004",
+      "lines": [
+        {
+          "id": "il_055399488bd4",
+          "itemType": "variant",
+          "itemId": "v_ab_mix",
+          "productId": "p_ab8005",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 1,
+          "excessQty": 0,
+          "orderLineId": "l_467cc48351cc",
+          "actualForOrder": 1,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-19T14:23:47.824Z",
+      "createdBy": "林包装",
+      "confirmedAt": "2026-11-19T14:46:46.272Z",
+      "confirmedBy": "陈仓管",
+      "reason": ""
+    },
+    {
+      "id": "i_18de6d8f1508",
+      "ticketNo": "RK202611190006",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202611190002",
+      "scheduleId": "pd_71ea97e0fc5f",
+      "woId": "w_af3eae8f6f01",
+      "woNo": "SC202611190006",
+      "lines": [
+        {
+          "id": "il_4e5d8b9799f4",
+          "itemType": "part",
+          "itemId": "part_sheet_001",
+          "name": "PJ-001 组合把",
+          "spec": "粉色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 5000,
+          "excessQty": 0,
+          "actualForOrder": 5000,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-11-19T13:33:50.868Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-11-19T13:33:50.868Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    }
+  ],
+  "outbounds": [
+    {
+      "id": "ck_f595e091fd37",
+      "ticketNo": "CK202611190003",
+      "orderId": "o_718c3252e27e",
+      "orderNo": "YZ202611190005",
+      "customerName": "闻莺贸易",
+      "address": "金华市婺城区双龙南街 18 号",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_5c5e4c82ee3d",
+          "orderLineId": "l_27e2a7ae0cf3",
+          "name": "BL-240 宽口玻璃奶瓶 240ml",
+          "color": "透明",
+          "unit": "箱",
+          "qty": 20,
+          "fromReserved": 0,
+          "fromPool": 20
+        }
+      ],
+      "requestedAt": "2026-11-19T15:06:37.480Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-11-19T15:07:14.608Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    },
+    {
+      "id": "ck_01efc2b535ee",
+      "ticketNo": "CK202611190002",
+      "orderId": "o_b42cf348a07d",
+      "orderNo": "YZ202611190004",
+      "customerName": "蔡合成",
+      "address": "义乌市福田街道商贸城 B 区 12 栋",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_803472374902",
+          "orderLineId": "l_467cc48351cc",
+          "name": "AB-8005 大扣宽口奶瓶3件套",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 1,
+          "fromReserved": 0,
+          "fromPool": 1
+        }
+      ],
+      "requestedAt": "2026-11-19T14:57:38.621Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-11-19T14:58:21.194Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    }
+  ],
+  "ledger": [
+    {
+      "id": "g_435812a7f326",
+      "at": "2026-11-19T15:07:14.608Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_bl_clear",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202611190003",
+      "actor": "陈仓管",
+      "note": "CK202611190003 本单池出库 透明 20 箱"
+    },
+    {
+      "id": "g_e0b2ed84cb96",
+      "at": "2026-11-19T15:05:24.849Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_bl_clear",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_7c227ee39613",
+      "actor": "陈仓管",
+      "note": "RK202611190011 本单可出货池 +20 箱（透明，不进公共库存）"
+    },
+    {
+      "id": "g_71c92b9be483",
+      "at": "2026-11-19T15:03:50.782Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_012",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -800,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_718c3252e27e",
+      "actor": "林包装",
+      "note": "YZ202611190005 分配出库 大小元彩盖 800个"
+    },
+    {
+      "id": "g_f173785d2aa7",
+      "at": "2026-11-19T15:03:50.782Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_002",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -800,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_718c3252e27e",
+      "actor": "林包装",
+      "note": "YZ202611190005 分配出库 组合把 800个"
+    },
+    {
+      "id": "g_f7837511beea",
+      "at": "2026-11-19T15:03:00.917Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_012",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 6000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_47b78af362a3",
+      "actor": "周机修",
+      "note": "RK202611190010 配件入库 大小元彩盖 +6000个"
+    },
+    {
+      "id": "g_a50a96a7ad91",
+      "at": "2026-11-19T15:02:59.865Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_002",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 6000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_38383eeb6a1c",
+      "actor": "周机修",
+      "note": "RK202611190009 配件入库 组合把 +6000个"
+    },
+    {
+      "id": "g_cb72649391fd",
+      "at": "2026-11-19T14:58:21.194Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202611190002",
+      "actor": "陈仓管",
+      "note": "CK202611190002 本单池出库 混装 1 箱"
+    },
+    {
+      "id": "g_ba1c7d2dbd70",
+      "at": "2026-11-19T14:46:46.272Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_01c27b092535",
+      "actor": "陈仓管",
+      "note": "RK202611190007 本单可出货池 +1 箱（混装，不进公共库存）"
+    },
+    {
+      "id": "g_4423441a73bb",
+      "at": "2026-11-19T14:42:25.307Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 1,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_aa52a1da4bdd",
+      "actor": "陈仓管",
+      "note": "RK202611190008 包装入库 AB-8005 大扣宽口奶瓶3件套 混装 +1箱"
+    },
+    {
+      "id": "g_7d8b12c98626",
+      "at": "2026-11-19T14:21:12.962Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_001",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -120,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_b42cf348a07d",
+      "actor": "林包装",
+      "note": "YZ202611190004 分配出库 组合把 120个"
+    },
+    {
+      "id": "g_9c491f7564af",
+      "at": "2026-11-19T13:33:50.868Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_001",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 5000,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_18de6d8f1508",
+      "actor": "周机修",
+      "note": "RK202611190006 配件入库 组合把 +5000个"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "n_8b2b07eac45d",
+      "roles": [
+        "sales",
+        "packaging"
+      ],
+      "title": "已送货",
+      "body": "YZ202611190005 仓库已出库 20 箱。已送 20/20 箱。",
+      "href": "/orders/o_718c3252e27e",
+      "createdAt": "2026-11-19T15:07:14.608Z",
+      "readBy": []
+    },
+    {
+      "id": "n_c9e2b2e7bc65",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202611190005 闻莺贸易 申请送货 20 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-11-19T15:06:37.480Z",
+      "readBy": []
+    },
+    {
+      "id": "n_f06c07a89d9a",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine"
+      ],
+      "title": "订单已备齐",
+      "body": "YZ202611190005 仓库已确认 RK202611190011，成品全部备齐，可申请出库。本单可出货 20 箱。",
+      "href": "/orders/o_718c3252e27e",
+      "createdAt": "2026-11-19T15:05:24.849Z",
+      "readBy": []
+    },
+    {
+      "id": "n_7f5851154515",
+      "roles": [
+        "warehouse",
+        "packaging",
+        "sales"
+      ],
+      "title": "待入库",
+      "body": "YZ202611190005 三楼已安排包装，请仓库确认入库。透明 本单 20 箱 / 超额 0 箱",
+      "href": "/warehouse/inbound/i_7c227ee39613",
+      "createdAt": "2026-11-19T15:04:51.747Z",
+      "readBy": []
+    },
+    {
+      "id": "n_da1f5b3bfe90",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "入库完成",
+      "body": "SC202611190007（PD202611190004）配件已全部入库。",
+      "href": "/production/finished",
+      "createdAt": "2026-11-19T15:03:00.917Z",
+      "readBy": []
+    },
+    {
+      "id": "n_9b2b3c691a3c",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 大小元彩盖 6000个，单号 RK202611190010。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-19T15:03:00.917Z",
+      "readBy": []
+    },
+    {
+      "id": "n_d9c8653483d5",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 组合把 6000个，单号 RK202611190009。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-19T15:02:59.865Z",
+      "readBy": []
+    },
+    {
+      "id": "n_e919bbfd555c",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "待入库",
+      "body": "SC202611190007（PD202611190004）一楼已确认，请填写配件入库：组合把 5000个，大小元彩盖 5000个。",
+      "href": "/production/inbound",
+      "createdAt": "2026-11-19T15:02:48.181Z",
+      "readBy": []
+    },
+    {
+      "id": "n_6851c5fec1dd",
+      "roles": [
+        "machine"
+      ],
+      "title": "待生产",
+      "body": "PD202611190004 已排单：组合把 5000个，大小元彩盖 5000个。请一楼确认后入库。",
+      "href": "/production/queue",
+      "createdAt": "2026-11-19T15:02:13.377Z",
+      "readBy": []
+    },
+    {
+      "id": "n_e9e11d1855e0",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202611190005 闻莺贸易 已提交，请产品包装排单。",
+      "href": "/orders/o_718c3252e27e",
+      "createdAt": "2026-11-19T15:01:28.128Z",
+      "readBy": []
+    },
+    {
+      "id": "n_3f98c162cd13",
+      "roles": [
+        "sales",
+        "packaging"
+      ],
+      "title": "已送货",
+      "body": "YZ202611190004 仓库已出库 1 箱。已送 1/1 箱。",
+      "href": "/orders/o_b42cf348a07d",
+      "createdAt": "2026-11-19T14:58:21.194Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_1de20ba1cd79",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202611190004 蔡合成 申请送货 1 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-11-19T14:57:38.621Z",
+      "readBy": []
+    },
+    {
+      "id": "n_f8a83c62132f",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine"
+      ],
+      "title": "入库完成",
+      "body": "YZ202611190004 已确认 RK202611190007。本单可出货 1 箱，超额进入公共库存 0 箱。",
+      "href": "/orders/o_b42cf348a07d",
+      "createdAt": "2026-11-19T14:46:46.272Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_082758734701",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "包装入库",
+      "body": "陈仓管 开了入库单 RK202611190008：AB-8005 大扣宽口奶瓶3件套 混装 1箱。",
+      "href": "/warehouse/inbound/i_aa52a1da4bdd",
+      "createdAt": "2026-11-19T14:42:25.307Z",
+      "readBy": [
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_efde075c091a",
+      "roles": [
+        "warehouse",
+        "packaging",
+        "sales"
+      ],
+      "title": "待入库",
+      "body": "YZ202611190004 三楼已安排包装，请仓库确认入库。混装 本单 1 箱 / 超额 0 箱",
+      "href": "/warehouse/inbound/i_01c27b092535",
+      "createdAt": "2026-11-19T14:23:47.824Z",
+      "readBy": [
+        "u_wh",
+        "u_sales"
+      ]
+    },
+    {
+      "id": "n_5a3490b87273",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "入库完成",
+      "body": "SC202611190006（PD202611190002）配件已全部入库。",
+      "href": "/production/finished",
+      "createdAt": "2026-11-19T13:33:50.868Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_7d97c7c0fdc1",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 组合把 5000个，单号 RK202611190006。",
+      "href": "/parts/stock",
+      "createdAt": "2026-11-19T13:33:50.868Z",
+      "readBy": [
+        "u_pack",
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_5f4e1d7dcdef",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "待入库",
+      "body": "SC202611190006（PD202611190002）一楼已确认，请填写配件入库：组合把 5000个。",
+      "href": "/production/inbound",
+      "createdAt": "2026-11-19T13:32:35.728Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_c50e005a924e",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "待入库",
+      "body": "SC202611190005（PD202611190003）一楼已确认，请填写配件入库：组合把 120个。",
+      "href": "/production/inbound",
+      "createdAt": "2026-11-19T13:32:33.274Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_1e7e99aed1ef",
+      "roles": [
+        "machine"
+      ],
+      "title": "待生产",
+      "body": "PD202611190003 已排单：组合把 120个。请一楼确认后入库。",
+      "href": "/production/queue",
+      "createdAt": "2026-11-19T13:29:06.134Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_04f8ecffe7b5",
+      "roles": [
+        "machine"
+      ],
+      "title": "待生产",
+      "body": "PD202611190002 已排单：组合把 5000个。请一楼确认后入库。",
+      "href": "/production/queue",
+      "createdAt": "2026-11-19T13:01:08.608Z",
+      "readBy": [
+        "u_machine"
+      ]
+    },
+    {
+      "id": "n_6ef81ef8b3f3",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202611190004 蔡合成 已提交，请产品包装排单。",
+      "href": "/orders/o_b42cf348a07d",
+      "createdAt": "2026-11-19T12:59:25.404Z",
+      "readBy": [
+        "u_sales",
+        "u_pack"
+      ]
+    }
+  ],
   "seq": {
     "YZ": {
       "20261111": 1,
       "20261117": 2,
-      "20261119": 3
+      "20261119": 5
     },
     "SC": {
       "20261117": 1,
-      "20261119": 4
+      "20261119": 7
     },
     "RK": {
       "20261117": 26,
       "20261118": 4,
-      "20261119": 5
+      "20261119": 11
     },
     "CK": {
       "20261117": 1,
       "20261118": 2,
-      "20261119": 1
+      "20261119": 3
     },
     "PD": {
-      "20261119": 1
+      "20261119": 4
     }
   },
-  "schedules": []
+  "schedules": [
+    {
+      "id": "pd_ddedae805f6a",
+      "scheduleNo": "PD202611190004",
+      "scheduleDate": "20261119",
+      "status": "released",
+      "lines": [
+        {
+          "id": "sl_e38c9072e96d",
+          "partId": "part_sheet_002",
+          "sku": "PJ-002",
+          "name": "组合把",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 5000
+        },
+        {
+          "id": "sl_5f9147a83ec5",
+          "partId": "part_sheet_012",
+          "sku": "PJ-012",
+          "name": "大小元彩盖",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 5000
+        }
+      ],
+      "note": "按订单缺少安排一楼",
+      "creatorId": "u_pack",
+      "creatorName": "林包装",
+      "createdAt": "2026-11-19T15:02:13.377Z",
+      "releasedAt": "2026-11-19T15:02:13.377Z",
+      "releasedBy": "林包装"
+    },
+    {
+      "id": "pd_d66d2984bf59",
+      "scheduleNo": "PD202611190003",
+      "scheduleDate": "20261119",
+      "status": "released",
+      "lines": [
+        {
+          "id": "sl_9adcb21ee2ae",
+          "partId": "part_sheet_001",
+          "sku": "PJ-001",
+          "name": "组合把",
+          "spec": "粉色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 120
+        }
+      ],
+      "note": "按订单缺少安排一楼",
+      "creatorId": "u_pack",
+      "creatorName": "林包装",
+      "createdAt": "2026-11-19T13:29:06.134Z",
+      "releasedAt": "2026-11-19T13:29:06.134Z",
+      "releasedBy": "林包装"
+    },
+    {
+      "id": "pd_71ea97e0fc5f",
+      "scheduleNo": "PD202611190002",
+      "scheduleDate": "20261119",
+      "status": "released",
+      "lines": [
+        {
+          "id": "sl_1ad3c64a68f5",
+          "partId": "part_sheet_001",
+          "sku": "PJ-001",
+          "name": "组合把",
+          "spec": "粉色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 5000
+        }
+      ],
+      "note": "按订单缺少安排一楼",
+      "creatorId": "u_pack",
+      "creatorName": "林包装",
+      "createdAt": "2026-11-19T13:01:08.608Z",
+      "releasedAt": "2026-11-19T13:01:08.608Z",
+      "releasedBy": "林包装"
+    }
+  ]
 }

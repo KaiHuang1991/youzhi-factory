@@ -227,6 +227,32 @@ export function orderShippable(order: SalesOrder) {
   return order.lines.reduce((sum, line) => sum + lineShippable(line), 0);
 }
 
+/** 未送完的需求箱数 */
+export function orderDemandLeft(order: Pick<SalesOrder, "lines">) {
+  return order.lines.reduce((sum, line) => sum + Math.max(0, line.boxCount - line.deliveredQty), 0);
+}
+
+/** 成品是否已全部备齐（剩余需求都能从占用+本单池出） */
+export function orderFullyReady(order: SalesOrder) {
+  if (order.awaitingInbound) return false;
+  if (!["ready_to_deliver", "in_production", "production_done", "partial_delivered"].includes(order.status)) return false;
+  if (orderDemandLeft(order) <= 0) return false;
+  return order.lines.every((line) => lineUncovered(line) === 0);
+}
+
+/** 销售端「销售单」角标：已备齐、可申请出库的订单数 */
+export function ordersReadyForSales(orders: SalesOrder[]) {
+  return orders.filter((order) => orderFullyReady(order));
+}
+
+export function orderReadyLabel(order: SalesOrder) {
+  if (order.awaitingInbound) return "待入库";
+  if (orderFullyReady(order)) return "全部备齐";
+  if (orderShippable(order) > 0) return "部分可出";
+  if (order.shortageNote) return "未备齐";
+  return "";
+}
+
 export function availOf(onHand: number, reserved: number) {
   return onHand - reserved;
 }

@@ -43,6 +43,33 @@ export function waitingPackOrders<T extends { status: string; reschedule?: boole
   return orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule);
 }
 
+function issuedQtyOf(order: Pick<NeedOrder, "partIssues">, partId: string) {
+  return (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
+}
+
+/** 配件已全部分配，可以安排包装的订单 */
+export function orderReadyToPack(
+  order: NeedOrder,
+  products: NeedProduct[],
+  parts: NeedPart[],
+  workOrders: NeedWo[],
+) {
+  if (order.status === "schedule_rejected") return false;
+  if (order.status !== "pending_schedule" && !order.reschedule) return false;
+  const needs = orderPartNeeds(order, products, parts, workOrders);
+  if (!needs.length) return true;
+  return needs.every((line) => issuedQtyOf(order, line.partId) >= line.qty);
+}
+
+export function ordersReadyToPack(input: {
+  orders: NeedOrder[];
+  products: NeedProduct[];
+  parts: NeedPart[];
+  workOrders: NeedWo[];
+}) {
+  return input.orders.filter((order) => orderReadyToPack(order, input.products, input.parts, input.workOrders));
+}
+
 export function orderPartPieces(order: NeedOrder, line: NeedLine, workOrders: NeedWo[]) {
   if (order.reschedule) return Math.max(0, lineUncovered(line, openForOrderQty(workOrders, order.id, line.id))) * line.packQty;
   return line.boxCount * line.packQty;

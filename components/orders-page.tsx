@@ -3,32 +3,63 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { can, deliveredAmount, fmtTime, money, orderAmount, shipBucket, shipLabel } from "@/lib/format";
+import {
+  can,
+  deliveredAmount,
+  fmtTime,
+  money,
+  orderAmount,
+  orderFullyReady,
+  orderReadyLabel,
+  orderShippable,
+  shipBucket,
+  shipLabel,
+} from "@/lib/format";
 import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
+import { orderReadyToPack } from "@/lib/part-demand";
 import { FilterPanel, salesFilterFields, type FilterField } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
-import type { SalesOrder } from "@/lib/types";
+import type { PublicState, SalesOrder } from "@/lib/types";
 
 const STAGE_OPTIONS = [
   { value: "open", label: "未完成" },
   { value: "draft", label: "草稿" },
   { value: "pending_schedule", label: "待排单" },
+  { value: "ready_pack", label: "可包装" },
   { value: "producing", label: "生产中" },
+  { value: "stock_ready", label: "全部备齐" },
   { value: "ship", label: "待出库" },
   { value: "done", label: "已交付" },
 ];
 
-function stageHit(order: SalesOrder, stage: string) {
+function packReady(order: SalesOrder, state: PublicState) {
+  return orderReadyToPack(order, state.products, state.parts, state.workOrders);
+}
+
+function stageHit(order: SalesOrder, stage: string, state: PublicState) {
   if (!stage) return true;
   if (stage === "draft") return order.status === "draft";
-  if (stage === "pending_schedule") return order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule);
-  if (stage === "producing") return order.status === "in_production";
+  if (stage === "ready_pack") return packReady(order, state);
+  if (stage === "pending_schedule") return (order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule)) && !packReady(order, state);
+  if (stage === "producing") return order.status === "in_production" || order.awaitingInbound;
+  if (stage === "stock_ready") return orderFullyReady(order);
   if (stage === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
   if (stage === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
   const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
   return order.status !== "cancelled" && !settled;
+}
+
+function statusCell(order: SalesOrder, state: PublicState) {
+  if (packReady(order, state)) return <span className="ready-mark">可包装</span>;
+  if (order.status === "pending_schedule" || order.reschedule) return <span className="mz-bad">待排单</span>;
+  const ready = orderReadyLabel(order);
+  if (ready === "全部备齐") return <span className="ready-mark">全部备齐</span>;
+  if (ready === "待入库") return <span className="mz-bad">待入库</span>;
+  if (ready === "部分可出") return <span className="mz-mid">部分可出</span>;
+  if (ready === "未备齐") return <span className="mz-bad">未备齐</span>;
+  return null;
 }
 
 export function OrdersPage() {
@@ -44,7 +75,7 @@ export function OrdersPage() {
     colors: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))),
     sales: unique(state.orders.map((order) => order.creatorName)),
   };
-  const rows = state.orders.filter((order) => salesOrderMatch(order, values) && stageHit(order, values.stage || ""));
+  const rows = state.orders.filter((order) => salesOrderMatch(order, values) && stageHit(order, values.stage || "", state));
   const fields: FilterField[] = salesFilterFields(hints);
   const shipIndex = fields.findIndex((field) => field.type === "select" && field.key === "ship");
   fields.splice(shipIndex + 1, 0, { type: "select", key: "stage", label: "单据状态", options: STAGE_OPTIONS });
@@ -74,6 +105,7 @@ export function OrdersPage() {
                 <th>单号</th>
                 <th>客户名称</th>
                 <th>日期</th>
+                <th>状态</th>
                 <th className="num">合同金额</th>
                 <th className="num">已送货</th>
                 <th className="num">未收款</th>
@@ -92,11 +124,15 @@ export function OrdersPage() {
                 const unpaid = Math.max(0, contract - received);
                 const pay = received <= 0 || contract <= 0 ? "none" : received + 0.001 >= contract ? "full" : "partial";
                 const ship = shipBucket(order);
+                const canPack = packReady(order, state);
+                const stockReady = orderFullyReady(order);
+                const shipQty = orderShippable(order);
                 return (
-                  <tr key={order.id} className="click" onClick={() => router.push(`/orders/${order.id}`)}>
+                  <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} onClick={() => router.push(`/orders/${order.id}`)}>
                     <td className="strong">{order.orderNo}</td>
                     <td>{order.customerName}</td>
                     <td>{order.orderDate}</td>
+                    <td>{statusCell(order, state)}</td>
                     <td className="num">{money(contract)}</td>
                     <td className="num">{money(sent)}</td>
                     <td className="num">{money(unpaid)}</td>
@@ -105,14 +141,14 @@ export function OrdersPage() {
                     <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
                     <td>{order.creatorName}</td>
                     <td>
-                      <Link href={`/orders/${order.id}`}>查看</Link>
+                      <Link href={`/orders/${order.id}`}>{canPack ? "去包装" : stockReady || shipQty > 0 ? "去出库" : "查看"}</Link>
                     </td>
                   </tr>
                 );
               })}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={11}>
+                  <td colSpan={12}>
                     <div className="empty">没有符合条件的销售单</div>
                   </td>
                 </tr>
