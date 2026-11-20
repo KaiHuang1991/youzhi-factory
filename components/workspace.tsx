@@ -28,6 +28,7 @@ const OutboundDetail = lazy(() => import("./warehouse-pages").then((m) => ({ def
 const StockPage = lazy(() => import("./warehouse-pages").then((m) => ({ default: m.StockPage })));
 const ReservationsPage = lazy(() => import("./warehouse-pages").then((m) => ({ default: m.ReservationsPage })));
 const NotificationsPage = lazy(() => import("./notifications-page").then((m) => ({ default: m.NotificationsPage })));
+const ProductBomPage = lazy(() => import("./product-bom-page").then((m) => ({ default: m.ProductBomPage })));
 
 const STATIC: Record<string, string> = {
   "/": "工作台",
@@ -36,6 +37,7 @@ const STATIC: Record<string, string> = {
   "/orders/shipped": "已出库",
   "/products": "产品",
   "/products/new": "新建产品",
+  "/products/bom": "成品配件",
   "/schedule": "排单",
   "/schedule/new": "备货排单",
   "/production": "生产单",
@@ -54,6 +56,9 @@ const STATIC: Record<string, string> = {
 };
 
 export function tabTitle(href: string, state: PublicState | null) {
+  if (href === "/warehouse/inbound") {
+    return state?.me.activeRole === "warehouse" || state?.me.activeRole === "admin" ? "待入库" : "包装入库";
+  }
   if (STATIC[href]) return STATIC[href];
   const orderEdit = href.match(/^\/orders\/([^/]+)\/edit$/);
   if (orderEdit) {
@@ -75,12 +80,12 @@ export function tabTitle(href: string, state: PublicState | null) {
   if (schedule) {
     const found = state?.schedules.find((item) => item.id === schedule[1]);
     if (found) return found.scheduleNo;
-    const order = state?.orders.find((item) => item.id === schedule[1]);
-    return order ? order.orderNo : "排单";
+    const linked = state?.orders.find((item) => item.id === schedule[1]);
+    return linked ? linked.orderNo : "排单";
   }
   const outbound = href.match(/^\/warehouse\/outbound\/([^/]+)$/);
   if (outbound) return state?.outbounds.find((item) => item.id === outbound[1])?.ticketNo || "出库单";
-  return "页面";
+  return "工作台";
 }
 
 export function WorkspaceView({ href }: { href: string }): ReactNode {
@@ -90,6 +95,7 @@ export function WorkspaceView({ href }: { href: string }): ReactNode {
   if (href === "/orders/shipped") return <ShippedPage />;
   if (href === "/products") return <ProductsPage />;
   if (href === "/products/new") return <ProductForm />;
+  if (href === "/products/bom") return <ProductBomPage />;
   if (href === "/schedule") return <SchedulePage />;
   if (href === "/schedule/new") return <ScheduleForm />;
   const schedule = href.match(/^\/schedule\/([^/]+)$/);

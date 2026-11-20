@@ -485,7 +485,14 @@ export function PartsStockPage() {
   const [movePage, setMovePage] = useState(1);
   if (!state) return null;
   if (!seesPartQty(state.me.activeRole)) return <PageHeader title="配件库存" desc="配件数量只对一楼和三楼开放。" />;
-  const moves = state.ledger.filter((entry) => entry.itemType === "part" && textHit(entry.note, queryOf(moveFilter, "note")) && dateHit(entry.at, moveFilter.from || "", moveFilter.to || ""));
+  const moves = state.ledger.filter((entry) => {
+    if (entry.itemType !== "part") return false;
+    if (!textHit(entry.note, queryOf(moveFilter, "note"))) return false;
+    if (!dateHit(entry.at, moveFilter.from || "", moveFilter.to || "")) return false;
+    if (moveFilter.type === "inbound" && entry.type !== "inbound") return false;
+    if (moveFilter.type === "outbound" && entry.type !== "outbound") return false;
+    return true;
+  });
   const moveView = pageOf(moves, movePage, PART_PAGE);
   const unreadInbound = state.notifications.filter((note) => !note.read && (note.title === "配件入库" || note.href === "/parts/stock")).length;
 
@@ -503,6 +510,15 @@ export function PartsStockPage() {
           plain
           idPrefix="part-move"
           fields={[
+            {
+              type: "select",
+              key: "type",
+              label: "类型",
+              options: [
+                { value: "inbound", label: "入库" },
+                { value: "outbound", label: "出库" },
+              ],
+            },
             { type: "text", key: "note", label: "单号", placeholder: "请输入单号" },
             { type: "dates", from: "from", to: "to", label: "日期" },
           ]}

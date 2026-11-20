@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "佑智母婴 · 订单排产",
+  title: "佑智母婴",
   description: "浙江佑智母婴用品有限公司订单、排单、生产与仓库",
 };
 

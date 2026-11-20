@@ -10,6 +10,15 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: "管理员",
 };
 
+/** 浏览器标签页用的部门名 */
+export const DEPT_LABEL: Record<Role, string> = {
+  sales: "业务部",
+  packaging: "包装",
+  machine: "生产部",
+  warehouse: "仓库",
+  admin: "管理部",
+};
+
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   draft: "草稿",
   pending_schedule: "待三楼处理",
@@ -28,6 +37,7 @@ export const NAV_EMOJI: Record<string, string> = {
   "/orders": "🧾",
   "/orders/shipped": "✅",
   "/products": "📦",
+  "/products/bom": "🔗",
   "/schedule": "📋",
   "/warehouse/inbound": "📥",
   "/warehouse/outbound": "🚚",
@@ -281,6 +291,8 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/", label: "工作台", group: "业务" },
     { href: "/schedule", label: "排单", group: "业务" },
     { href: "/orders", label: "销售单", group: "业务" },
+    { href: "/products", label: "产品", group: "资料" },
+    { href: "/products/bom", label: "成品配件", group: "资料" },
     { href: "/warehouse/inbound", label: "包装入库", group: "仓储" },
     { href: "/parts/stock", label: "配件库存", group: "配件" },
     { href: "/parts", label: "配件档案", group: "配件" },

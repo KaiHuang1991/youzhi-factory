@@ -1597,7 +1597,7 @@ function adjustStock(db: DB, user: Actor, payload: Record<string, any>) {
 }
 
 function saveProduct(db: DB, user: Actor, payload: Record<string, any>) {
-  if (!allow(user.activeRole, ["sales", "warehouse"])) throw new BizError("只有销售、仓库或管理员可以维护产品");
+  if (!allow(user.activeRole, ["sales", "warehouse", "packaging"])) throw new BizError("只有销售、仓库、包装或管理员可以维护产品");
   const name = text(payload.name);
   const sku = text(payload.sku);
   if (!name) throw new BizError("请填写产品名称");
@@ -1720,7 +1720,7 @@ function colorSlot(variantId: string) {
 }
 
 function saveProductImage(db: DB, user: Actor, payload: Record<string, any>) {
-  if (!allow(user.activeRole, ["sales", "warehouse"])) throw new BizError("只有销售、仓库或管理员可以维护产品图片");
+  if (!allow(user.activeRole, ["sales", "warehouse", "packaging"])) throw new BizError("只有销售、仓库、包装或管理员可以维护产品图片");
   const product = db.products.find((item) => item.id === String(payload.productId || ""));
   if (!product) throw new BizError("产品不存在");
   const slot = String(payload.slot || "main");

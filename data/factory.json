@@ -145,7 +145,7 @@
           "costPrice": 1.7
         }
       ],
-      "updatedAt": "2026-11-18T07:34:55.987Z",
+      "updatedAt": "2026-11-20T03:18:42.117Z",
       "bom": [
         {
           "partId": "part_sheet_001",
@@ -2546,7 +2546,9 @@
       "body": "YZ202611190005 仓库已出库 20 箱。已送 20/20 箱。",
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:07:14.608Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_c9e2b2e7bc65",
@@ -2557,7 +2559,9 @@
       "body": "YZ202611190005 闻莺贸易 申请送货 20 箱，请仓库确认。",
       "href": "/warehouse/outbound",
       "createdAt": "2026-11-19T15:06:37.480Z",
-      "readBy": []
+      "readBy": [
+        "u_wh"
+      ]
     },
     {
       "id": "n_f06c07a89d9a",
@@ -2570,7 +2574,9 @@
       "body": "YZ202611190005 仓库已确认 RK202611190011，成品全部备齐，可申请出库。本单可出货 20 箱。",
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:05:24.849Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_7f5851154515",
@@ -2583,7 +2589,10 @@
       "body": "YZ202611190005 三楼已安排包装，请仓库确认入库。透明 本单 20 箱 / 超额 0 箱",
       "href": "/warehouse/inbound/i_7c227ee39613",
       "createdAt": "2026-11-19T15:04:51.747Z",
-      "readBy": []
+      "readBy": [
+        "u_pack",
+        "u_wh"
+      ]
     },
     {
       "id": "n_da1f5b3bfe90",
@@ -2595,7 +2604,9 @@
       "body": "SC202611190007（PD202611190004）配件已全部入库。",
       "href": "/production/finished",
       "createdAt": "2026-11-19T15:03:00.917Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_9b2b3c691a3c",
@@ -2607,7 +2618,9 @@
       "body": "周机修 入库 大小元彩盖 6000个，单号 RK202611190010。",
       "href": "/parts/stock",
       "createdAt": "2026-11-19T15:03:00.917Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_d9c8653483d5",
@@ -2619,7 +2632,9 @@
       "body": "周机修 入库 组合把 6000个，单号 RK202611190009。",
       "href": "/parts/stock",
       "createdAt": "2026-11-19T15:02:59.865Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_e919bbfd555c",
@@ -2631,7 +2646,9 @@
       "body": "SC202611190007（PD202611190004）一楼已确认，请填写配件入库：组合把 5000个，大小元彩盖 5000个。",
       "href": "/production/inbound",
       "createdAt": "2026-11-19T15:02:48.181Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_6851c5fec1dd",
@@ -2654,7 +2671,9 @@
       "body": "YZ202611190005 闻莺贸易 已提交，请产品包装排单。",
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:01:28.128Z",
-      "readBy": []
+      "readBy": [
+        "u_pack"
+      ]
     },
     {
       "id": "n_3f98c162cd13",
@@ -2667,7 +2686,8 @@
       "href": "/orders/o_b42cf348a07d",
       "createdAt": "2026-11-19T14:58:21.194Z",
       "readBy": [
-        "u_sales"
+        "u_sales",
+        "u_pack"
       ]
     },
     {
@@ -2679,7 +2699,9 @@
       "body": "YZ202611190004 蔡合成 申请送货 1 箱，请仓库确认。",
       "href": "/warehouse/outbound",
       "createdAt": "2026-11-19T14:57:38.621Z",
-      "readBy": []
+      "readBy": [
+        "u_wh"
+      ]
     },
     {
       "id": "n_f8a83c62132f",
@@ -2693,7 +2715,8 @@
       "href": "/orders/o_b42cf348a07d",
       "createdAt": "2026-11-19T14:46:46.272Z",
       "readBy": [
-        "u_sales"
+        "u_sales",
+        "u_pack"
       ]
     },
     {
@@ -2707,7 +2730,8 @@
       "href": "/warehouse/inbound/i_aa52a1da4bdd",
       "createdAt": "2026-11-19T14:42:25.307Z",
       "readBy": [
-        "u_sales"
+        "u_sales",
+        "u_pack"
       ]
     },
     {
@@ -2723,7 +2747,8 @@
       "createdAt": "2026-11-19T14:23:47.824Z",
       "readBy": [
         "u_wh",
-        "u_sales"
+        "u_sales",
+        "u_pack"
       ]
     },
     {
@@ -2737,7 +2762,8 @@
       "href": "/production/finished",
       "createdAt": "2026-11-19T13:33:50.868Z",
       "readBy": [
-        "u_machine"
+        "u_machine",
+        "u_pack"
       ]
     },
     {
@@ -2766,7 +2792,8 @@
       "href": "/production/inbound",
       "createdAt": "2026-11-19T13:32:35.728Z",
       "readBy": [
-        "u_machine"
+        "u_machine",
+        "u_pack"
       ]
     },
     {
@@ -2780,7 +2807,8 @@
       "href": "/production/inbound",
       "createdAt": "2026-11-19T13:32:33.274Z",
       "readBy": [
-        "u_machine"
+        "u_machine",
+        "u_pack"
       ]
     },
     {

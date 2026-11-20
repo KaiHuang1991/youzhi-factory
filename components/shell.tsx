@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMPANY, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, ordersReadyForSales } from "@/lib/format";
+import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, ordersReadyForSales } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
 import { ordersReadyToPack } from "@/lib/part-demand";
 import { partsInboundBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
@@ -61,6 +61,20 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh().catch(() => undefined);
   }, [pathname, refresh]);
+
+  // 路由切换时 Next 会清空 title，必须在每次换页后重新写成部门名
+  useLayoutEffect(() => {
+    const wanted = state ? `${DEPT_LABEL[state.me.activeRole]} · 佑智母婴` : "佑智母婴";
+    const apply = () => {
+      if (document.title !== wanted) document.title = wanted;
+    };
+    apply();
+    const head = document.querySelector("head");
+    if (!head) return;
+    const observer = new MutationObserver(apply);
+    observer.observe(head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [pathname, state?.me.activeRole]);
 
   useEffect(() => {
     const saved = readTabs();

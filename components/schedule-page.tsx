@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { can, fmtTime } from "@/lib/format";
-import { orderPartNeeds, partShortages, rollupWaitingParts, waitingPackOrders } from "@/lib/part-demand";
+import { orderPartNeeds, partShortages, waitingPackOrders } from "@/lib/part-demand";
 import { orderPartsComplete, ordersReadyToAllocate, partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
+import type { Product } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
@@ -278,129 +279,258 @@ export function SchedulePage() {
   );
 }
 
+function ProductSearch({
+  products,
+  productId,
+  onPick,
+}: {
+  products: Product[];
+  productId: string;
+  onPick: (productId: string, variantId: string) => void;
+}) {
+  const selected = products.find((item) => item.id === productId);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const q = query.trim().toLowerCase();
+  const matches = (q ? products.filter((item) => `${item.sku} ${item.name}`.toLowerCase().includes(q)) : products).slice(0, 20);
+
+  function pick(product: Product) {
+    const first = product.variants[0]?.id || "";
+    if (!first) return;
+    onPick(product.id, first);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  return (
+    <div className="goods-pick" ref={rootRef}>
+      <input
+        value={open ? query : selected ? `${selected.sku} ${selected.name}` : ""}
+        placeholder="搜索货号或名称"
+        aria-label="搜索成品"
+        onFocus={() => {
+          setQuery("");
+          setOpen(true);
+        }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+          if (event.key === "Enter" && matches[0]) {
+            event.preventDefault();
+            pick(matches[0]);
+          }
+        }}
+      />
+      {open ? (
+        <div className="goods-menu">
+          {matches.length === 0 ? <div className="muted">没有匹配的成品</div> : null}
+          {matches.map((item) => (
+            <button key={item.id} type="button" className={item.id === productId ? "on" : ""} onClick={() => pick(item)}>
+              <b>{item.sku}</b> {item.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ScheduleForm() {
   const { state, act, busy, notify } = useStore();
   const router = useRouter();
-  const [lines, setLines] = useState<{ partId: string; qty: string }[]>(() => {
-    if (!state) return [{ partId: "", qty: "" }];
-    const starter = rollupWaitingParts(state).rows.filter((row) => row.short > 0).map((row) => ({ partId: row.partId, qty: String(row.short) }));
-    return starter.length ? starter : [{ partId: "", qty: "" }];
-  });
+  const [productId, setProductId] = useState("");
+  const [variantId, setVariantId] = useState("");
+  const [boxCount, setBoxCount] = useState("");
+  const [qtyByPart, setQtyByPart] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   if (!state) return null;
-  const rolled = rollupWaitingParts(state);
   if (!can(state.me.activeRole, ["packaging"])) return <PageHeader title="排单" desc="只有产品包装可以新建排单。" />;
 
-  function setLine(index: number, patch: Partial<{ partId: string; qty: string }>) {
-    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+  const product = state.products.find((item) => item.id === productId);
+  const variant = product?.variants.find((item) => item.id === variantId) || product?.variants[0];
+  const packQty = variant?.packQty || 0;
+  const boxes = Number(boxCount) || 0;
+  const pieces = boxes * packQty;
+  const bom = product?.bom || [];
+
+  const rows = bom
+    .map((link) => {
+      const part = state.parts.find((item) => item.id === link.partId);
+      if (!part) return null;
+      const perPiece = Math.max(0, link.qty);
+      const need = pieces * perPiece;
+      const avail = partAvailOf(state, part.id);
+      const short = Math.max(0, need - avail);
+      const qty = qtyByPart[part.id] ?? (need > 0 ? String(need) : "");
+      return { part, perPiece, need, avail, short, qty };
+    })
+    .filter(Boolean) as { part: (typeof state.parts)[number]; perPiece: number; need: number; avail: number; short: number; qty: string }[];
+
+  function onPickProduct(nextProductId: string, nextVariantId: string) {
+    setProductId(nextProductId);
+    setVariantId(nextVariantId);
+    setQtyByPart({});
+  }
+
+  function pickVariant(nextId: string) {
+    setVariantId(nextId);
+    setQtyByPart({});
+  }
+
+  function onBoxes(value: string) {
+    const next = value.replace(/\D/g, "");
+    setBoxCount(next);
+    setQtyByPart({});
   }
 
   async function save(release: boolean) {
-    const payload = lines.filter((line) => line.partId).map((line) => ({ partId: line.partId, qty: Number(line.qty) }));
-    if (!payload.length) return notify("请选择配件并填写数量");
+    if (!product) return notify("请先选择成品");
+    if (!variant) return notify("请选择颜色规格");
+    if (!bom.length) return notify("这个成品还没有关联配件，请先到「成品配件」里关联");
+    if (!boxes) return notify("请填写备货箱数");
+    const payload = rows
+      .map((row) => ({ partId: row.part.id, qty: Number(row.qty) }))
+      .filter((line) => line.qty > 0);
+    if (!payload.length) return notify("请至少填写一个配件的排单数量");
     if (payload.some((line) => !Number.isInteger(line.qty) || line.qty <= 0)) return notify("排单数量必须是大于 0 的整数");
-    const done = await act("schedule.save", { lines: payload, note, release }, release ? "已排单，已交给一楼" : "已保存为待排单");
+    const autoNote = `备货 ${product.sku} ${product.name} ${variant.color} ${boxes}箱（每箱${packQty}）`;
+    const done = await act(
+      "schedule.save",
+      { lines: payload, note: note.trim() ? `${autoNote}；${note.trim()}` : autoNote, release },
+      release ? "已排单，已交给一楼" : "已保存为待排单",
+    );
     if (done.ok && done.result?.id) router.push(`/schedule/${done.result.id}`);
   }
 
   return (
     <div>
-      <PageHeader title="备货排单" desc="不绑销售单。三楼自选配件和数量交给一楼，入库后进入配件公共库存，供以后订单分配。" />
-      {rolled.rows.length ? (
-        <div className="card">
-          <div className="card-hd">订单配件统计</div>
-          <div className="table-wrap">
-            <table className="sheet">
-              <thead>
-                <tr>
-                  <th>配件</th>
-                  <th className="num">需求合计</th>
-                  <th className="num">可用库存</th>
-                  <th className="num">还差</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rolled.rows.map((row) => (
-                  <tr key={row.partId}>
-                    <td>
-                      {row.sku} {row.name}
-                    </td>
-                    <td className="num">
-                      {row.need}
-                      {row.unit}
-                    </td>
-                    <td className="num">
-                      {row.avail}
-                      {row.unit}
-                    </td>
-                    <td className={row.short > 0 ? "num low" : "num"}>{row.short > 0 ? `${row.short}${row.unit}` : "齐"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : null}
+      <PageHeader title="备货排单" desc="先搜索成品和备货箱数，系统按关联配件列出需求与库存；再确认本次要交给一楼生产的数量。入库后进入配件公共库存。" />
       <div className="card">
-        <div className="card-hd">排单配件</div>
-        <div className="table-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>配件</th>
-                <th className="num">排单数量</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line, index) => (
-                <tr key={index}>
-                  <td>
-                    <select aria-label={`配件${index + 1}`} value={line.partId} onChange={(event) => setLine(index, { partId: event.target.value })}>
-                      <option value="">请选择配件</option>
-                      {state.parts.map((part) => (
-                        <option key={part.id} value={part.id}>
-                          {part.sku} {part.name} {part.spec}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="num">
-                    <input
-                      style={{ width: 96 }}
-                      inputMode="numeric"
-                      aria-label={`数量${index + 1}`}
-                      value={line.qty}
-                      onChange={(event) => setLine(index, { qty: event.target.value.replace(/\D/g, "") })}
-                    />
-                  </td>
-                  <td>
-                    <button className="btn btn-sm" type="button" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>
-                      删除
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="card-bd">
-          <button className="btn btn-sm" type="button" onClick={() => setLines((current) => [...current, { partId: "", qty: "" }])}>
-            添加配件
-          </button>
-          <label className="muted" style={{ display: "block", marginTop: 12 }}>
-            备注
-            <input value={note} onChange={(event) => setNote(event.target.value)} style={{ display: "block", width: "100%", marginTop: 4 }} />
+        <div className="card-hd">选择成品</div>
+        <div className="card-bd grid-3">
+          <label className="field">
+            <span>成品</span>
+            <ProductSearch products={state.products} productId={productId} onPick={onPickProduct} />
           </label>
-          <div className="row-actions" style={{ marginTop: 12 }}>
-            <button className="btn" type="button" disabled={busy} onClick={() => save(false)}>
-              保存待排单
-            </button>
-            <button className="btn btn-primary" type="button" disabled={busy} onClick={() => save(true)}>
-              确认排单
-            </button>
-          </div>
+          <label className="field">
+            <span>颜色</span>
+            <select aria-label="颜色" value={variant?.id || ""} disabled={!product} onChange={(event) => pickVariant(event.target.value)}>
+              {!product ? <option value="">请先选成品</option> : null}
+              {(product?.variants || []).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.color}（每箱 {item.packQty}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>备货箱数</span>
+            <input
+              inputMode="numeric"
+              aria-label="备货箱数"
+              value={boxCount}
+              placeholder="填写箱数"
+              onChange={(event) => onBoxes(event.target.value)}
+              disabled={!product}
+            />
+          </label>
         </div>
+        {product && pieces > 0 ? (
+          <div className="card-bd muted">按当前箱数约 {pieces} 件成品（{boxes} 箱 × 每箱 {packQty}）。</div>
+        ) : null}
+      </div>
+      <div className="card">
+        <div className="card-hd">成品所需配件</div>
+        {!productId ? (
+          <div className="empty">请先选择成品</div>
+        ) : !bom.length ? (
+          <div className="empty">
+            这个成品还没有关联配件。请先到侧栏「成品配件」维护关联，再回来备货排单。
+            <div style={{ marginTop: 8 }}>
+              <Link className="btn btn-sm" href="/products/bom">
+                去关联配件
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="sheet">
+                <thead>
+                  <tr>
+                    <th>配件</th>
+                    <th className="num">单件用量</th>
+                    <th className="num">预计需求</th>
+                    <th className="num">可用库存</th>
+                    <th className="num">还差</th>
+                    <th className="num">本次排单数量</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.part.id}>
+                      <td>
+                        {row.part.sku} {row.part.name}
+                        {row.part.spec ? ` ${row.part.spec}` : ""}
+                      </td>
+                      <td className="num">
+                        {row.perPiece}
+                        {row.part.unit}
+                      </td>
+                      <td className="num">
+                        {row.need}
+                        {row.part.unit}
+                      </td>
+                      <td className="num">
+                        {row.avail}
+                        {row.part.unit}
+                      </td>
+                      <td className={row.short > 0 ? "num low" : "num"}>{row.short > 0 ? `${row.short}${row.part.unit}` : "齐"}</td>
+                      <td className="num">
+                        <input
+                          style={{ width: 110 }}
+                          inputMode="numeric"
+                          aria-label={`${row.part.name}排单数量`}
+                          value={row.qty}
+                          onChange={(event) => {
+                            const value = event.target.value.replace(/\D/g, "");
+                            setQtyByPart((current) => ({ ...current, [row.part.id]: value }));
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card-bd">
+              <label className="muted" style={{ display: "block" }}>
+                备注
+                <input value={note} onChange={(event) => setNote(event.target.value)} style={{ display: "block", width: "100%", marginTop: 4 }} placeholder="选填" />
+              </label>
+              <div className="row-actions" style={{ marginTop: 12 }}>
+                <button className="btn" type="button" disabled={busy || !productId} onClick={() => save(false)}>
+                  保存待排单
+                </button>
+                <button className="btn btn-primary" type="button" disabled={busy || !productId} onClick={() => save(true)}>
+                  确认排单
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

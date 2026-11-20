@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { COMPANY } from "@/lib/format";
 
 const ACCOUNTS = [
@@ -17,6 +17,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState("123456");
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
+
+  useEffect(() => {
+    document.title = "登录 · 佑智母婴";
+  }, []);
 
   async function enter(nextUser = username, nextPassword = password) {
     setError("");

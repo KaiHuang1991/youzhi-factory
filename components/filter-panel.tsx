@@ -35,6 +35,7 @@ export function FilterPanel({
   onChange,
   onClear,
   plain,
+  defaultOpen = false,
   idPrefix = "flt",
 }: {
   fields: FilterField[];
@@ -42,9 +43,10 @@ export function FilterPanel({
   onChange: (key: string, value: string) => void;
   onClear: () => void;
   plain?: boolean;
+  defaultOpen?: boolean;
   idPrefix?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const body = (
     <>
       <div className="filter-grid">

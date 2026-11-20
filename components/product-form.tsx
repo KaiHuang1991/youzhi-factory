@@ -140,7 +140,7 @@ export function ProductForm({ id }: { id?: string }) {
   if (!state || !loaded) return null;
   const product = id ? state.products.find((item) => item.id === id) : null;
   if (id && !product) return <PageHeader title="没有这个产品" />;
-  const editable = can(state.me.activeRole, ["sales", "warehouse"]);
+  const editable = can(state.me.activeRole, ["sales", "warehouse", "packaging"]);
   const finished = state.warehouses.filter((item) => item.kind === "finished");
   const categories = [...new Set(state.products.map((item) => item.category).filter(Boolean))];
   const dimLabel = dim === "color" ? "颜色" : "规格";
@@ -473,7 +473,7 @@ export function ProductsPage() {
   const [batch, setBatch] = useState("");
   const [page, setPage] = useState(1);
   if (!state) return null;
-  const editable = can(state.me.activeRole, ["sales", "warehouse"]);
+  const editable = can(state.me.activeRole, ["sales", "warehouse", "packaging"]);
   const categories = [...new Set(state.products.map((item) => item.category).filter(Boolean))];
   const q = query.trim().toLowerCase();
   const rows = state.products.filter((product) => {

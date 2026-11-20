@@ -683,6 +683,7 @@ export function OutboundPage() {
 export function StockPage() {
   const { state, act, busy, notify } = useStore();
   const [adjust, setAdjust] = useState<{ itemType: "variant" | "part"; itemId: string; warehouseId: string; name: string; delta: string } | null>(null);
+  const [stockFilter, setStockFilter] = useState<Record<string, string>>({});
   const [poolFilter, setPoolFilter] = useState<Record<string, string>>({});
   const [ledgerFilter, setLedgerFilter] = useState<Record<string, string>>({});
   const [variantPage, setVariantPage] = useState(1);
@@ -695,12 +696,24 @@ export function StockPage() {
     return <PageHeader title="库存查询" desc="库存查询只对业务、包装和仓库开放。" />;
   }
   const canAdjust = can(role, ["warehouse"]);
+  const finishedWh = state.warehouses.filter((item) => item.kind === "finished");
   const variantRows = state.products.flatMap((product) =>
     product.variants.map((variant) => {
       const stock = state.stocks.find((item) => item.itemType === "variant" && item.itemId === variant.id && item.warehouseId === product.warehouseId);
       return { product, variant, stock, warehouseId: product.warehouseId };
     }),
-  );
+  ).filter(({ product, variant, stock, warehouseId }) => {
+    if (!textHit(product.sku, queryOf(stockFilter, "sku"))) return false;
+    if (!textHit(product.name, queryOf(stockFilter, "name"))) return false;
+    if (!textHit(variant.color, queryOf(stockFilter, "color"))) return false;
+    if (stockFilter.warehouseId && warehouseId !== stockFilter.warehouseId) return false;
+    const onHand = stock?.onHand || 0;
+    const avail = onHand - (stock?.reserved || 0);
+    if (stockFilter.stock === "low" && !(avail < variant.stockLower)) return false;
+    if (stockFilter.stock === "has" && onHand <= 0) return false;
+    if (stockFilter.stock === "empty" && onHand !== 0) return false;
+    return true;
+  });
   const pools = state.orders.flatMap((order) =>
     order.lines
       .filter((line) => line.orderPool > 0 && textHit(order.orderNo, queryOf(poolFilter, "orderNo")) && textHit(order.customerName, queryOf(poolFilter, "customer")) && textHit(`${line.sku} ${line.productName}`, queryOf(poolFilter, "product")) && textHit(line.color, queryOf(poolFilter, "color")))
@@ -719,6 +732,35 @@ export function StockPage() {
       />
       <div className="card">
         <div className="card-hd">成品</div>
+        <FilterPanel
+          plain
+          idPrefix="fg-stock"
+          fields={[
+            { type: "text", key: "sku", label: "货号", placeholder: "请输入货号" },
+            { type: "text", key: "name", label: "名称", placeholder: "请选择或输入", options: unique(state.products.map((item) => item.name)) },
+            { type: "text", key: "color", label: "颜色", placeholder: "请选择或输入", options: unique(state.products.flatMap((item) => item.variants.map((variant) => variant.color))) },
+            { type: "select", key: "warehouseId", label: "仓库", options: finishedWh.map((item) => ({ value: item.id, label: item.name })) },
+            {
+              type: "select",
+              key: "stock",
+              label: "库存",
+              options: [
+                { value: "low", label: "低于下限" },
+                { value: "has", label: "有库存" },
+                { value: "empty", label: "无库存" },
+              ],
+            },
+          ]}
+          values={stockFilter}
+          onChange={(key, value) => {
+            setStockFilter((current) => ({ ...current, [key]: value }));
+            setVariantPage(1);
+          }}
+          onClear={() => {
+            setStockFilter({});
+            setVariantPage(1);
+          }}
+        />
         <div className="table-wrap">
           <table className="sheet">
             <thead>
@@ -759,6 +801,13 @@ export function StockPage() {
                   </tr>
                 );
               })}
+              {variantView.total === 0 ? (
+                <tr>
+                  <td colSpan={canAdjust ? 9 : 8}>
+                    <div className="empty">{filtering(stockFilter) ? "没有符合条件的成品库存" : "还没有成品"}</div>
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
