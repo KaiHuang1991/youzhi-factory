@@ -10,10 +10,12 @@ import { ordersReadyToPack } from "@/lib/part-demand";
 import { partsInboundBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
 import { watchTableResize } from "./table-resize";
+import { Modal } from "./ui";
 import { WorkspaceView, tabTitle } from "./workspace";
 
 type Flash = { kind: "ok" | "err"; text: string } | null;
 type ActResult = { ok: true; result?: Record<string, string> } | { ok: false };
+type LeaveGuard = { href: string; message: string };
 
 interface StoreContext {
   state: PublicState | null;
@@ -21,6 +23,8 @@ interface StoreContext {
   refresh: () => Promise<void>;
   act: (type: string, payload?: Record<string, unknown>, okMessage?: string) => Promise<ActResult>;
   notify: (text: string, kind?: "ok" | "err") => void;
+  setLeaveGuard: (guard: LeaveGuard | null) => void;
+  requestLeave: (next: () => void) => void;
 }
 
 const Ctx = createContext<StoreContext | null>(null);
@@ -38,8 +42,31 @@ export function Shell({ children }: { children: ReactNode }) {
   const [flash, setFlash] = useState<Flash>(null);
   const [busy, setBusy] = useState(false);
   const [tabs, setTabs] = useState<string[]>([pathname]);
+  const [leaveGuard, setLeaveGuardState] = useState<LeaveGuard | null>(null);
+  const [leavePrompt, setLeavePrompt] = useState<null | { message: string; next: () => void }>(null);
+  const leaveGuardRef = useRef<LeaveGuard | null>(null);
   const lock = useRef(false);
   const skipPath = useRef(true);
+
+  const setLeaveGuard = useCallback((guard: LeaveGuard | null) => {
+    leaveGuardRef.current = guard;
+    setLeaveGuardState(guard);
+  }, []);
+
+  const requestLeave = useCallback((next: () => void) => {
+    const guard = leaveGuardRef.current;
+    if (guard && pathname === guard.href) {
+      setLeavePrompt({
+        message: guard.message,
+        next: () => {
+          setLeaveGuard(null);
+          next();
+        },
+      });
+      return;
+    }
+    next();
+  }, [pathname, setLeaveGuard]);
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/state", { cache: "no-store" });
@@ -134,7 +161,20 @@ export function Shell({ children }: { children: ReactNode }) {
     setFlash({ kind, text });
   }, []);
 
-  const value = useMemo(() => ({ state, busy, refresh, act, notify }), [state, busy, refresh, act, notify]);
+  useEffect(() => {
+    if (!leaveGuard) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = leaveGuard.message;
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [leaveGuard]);
+
+  const value = useMemo(
+    () => ({ state, busy, refresh, act, notify, setLeaveGuard, requestLeave }),
+    [state, busy, refresh, act, notify, setLeaveGuard, requestLeave],
+  );
   const role = state?.me.activeRole;
   const nav = role ? groupNav(navFor(role)) : [];
   const lowPartCount = state
@@ -163,15 +203,29 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   function closeTab(href: string) {
-    setTabs((current) => {
-      const next = current.filter((item) => item !== href);
-      const list = next.length > 0 ? next : ["/"];
-      if (href === pathname) {
-        const index = current.indexOf(href);
-        router.push(list[Math.min(index, list.length - 1)] || "/");
-      }
-      return list;
-    });
+    const run = () => {
+      if (leaveGuardRef.current?.href === href) setLeaveGuard(null);
+      setTabs((current) => {
+        const next = current.filter((item) => item !== href);
+        const list = next.length > 0 ? next : ["/"];
+        if (href === pathname) {
+          const index = current.indexOf(href);
+          router.push(list[Math.min(index, list.length - 1)] || "/");
+        }
+        return list;
+      });
+    };
+    const guard = leaveGuardRef.current;
+    if (guard && guard.href === href) {
+      setLeavePrompt({ message: guard.message, next: run });
+      return;
+    }
+    run();
+  }
+
+  function goTo(href: string) {
+    if (href === pathname) return;
+    requestLeave(() => router.push(href));
   }
 
   function active(href: string) {
@@ -235,7 +289,15 @@ export function Shell({ children }: { children: ReactNode }) {
                     .filter(Boolean)
                     .join(" ");
                   return (
-                    <Link key={item.href} href={item.href} className={classes}>
+                    <a
+                      key={item.href}
+                      href={item.href}
+                      className={classes}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        goTo(item.href);
+                      }}
+                    >
                       <span className="nav-item-main">
                         <span className="nav-emoji" aria-hidden>
                           {NAV_EMOJI[item.href] || "•"}
@@ -243,7 +305,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         <span>{item.label}</span>
                       </span>
                       {badge > 0 ? <i className="nav-badge">{badge}</i> : null}
-                    </Link>
+                    </a>
                   );
                 })}
               </div>
@@ -298,7 +360,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 const on = href === pathname;
                 return (
                   <div key={href} className={on ? "tab on" : "tab"} role="tab" aria-selected={on}>
-                    <button type="button" className="tab-name" onClick={() => { if (!on) router.push(href); }}>
+                    <button type="button" className="tab-name" onClick={() => goTo(href)}>
                       {title}
                     </button>
                     <button type="button" className="tab-x" aria-label={`关闭${title}`} onClick={() => closeTab(href)}>
@@ -332,6 +394,27 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </div>
+      {leavePrompt ? (
+        <Modal title="尚未保存" onClose={() => setLeavePrompt(null)}>
+          <p style={{ margin: "0 0 16px", lineHeight: 1.6 }}>{leavePrompt.message}</p>
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={() => setLeavePrompt(null)}>
+              继续编辑
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                const next = leavePrompt.next;
+                setLeavePrompt(null);
+                next();
+              }}
+            >
+              放弃修改
+            </button>
+          </div>
+        </Modal>
+      ) : null}
     </Ctx.Provider>
   );
 }

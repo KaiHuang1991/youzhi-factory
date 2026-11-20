@@ -183,6 +183,25 @@ export function shipLabel(order: Pick<SalesOrder, "lines">) {
   return "未送货";
 }
 
+export function paidAmountOf(order: Pick<SalesOrder, "paidAmount">) {
+  return Math.max(0, Number(order.paidAmount) || 0);
+}
+
+export function payBucket(order: Pick<SalesOrder, "lines" | "paidAmount">) {
+  const contract = orderAmount(order);
+  const received = paidAmountOf(order);
+  if (received <= 0 || contract <= 0) return "none";
+  if (received + 0.001 >= contract) return "full";
+  return "partial";
+}
+
+export function payLabel(order: Pick<SalesOrder, "lines" | "paidAmount">) {
+  const bucket = payBucket(order);
+  if (bucket === "full") return "全部收款";
+  if (bucket === "partial") return "部分收款";
+  return "未收款";
+}
+
 export function isoDay(value?: string) {
   if (!value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;

@@ -14,6 +14,12 @@ export const SHIP_OPTIONS = [
   { value: "over", label: "超发货" },
 ];
 
+export const PAY_OPTIONS = [
+  { value: "none", label: "未收款" },
+  { value: "partial", label: "部分收款" },
+  { value: "full", label: "全部收款" },
+];
+
 export function salesFilterFields(hints: { customers: string[]; products: string[]; colors: string[]; sales: string[] }): FilterField[] {
   return [
     { type: "text", key: "customer", label: "客户", placeholder: "请输入客户名或电话", options: hints.customers },
@@ -21,6 +27,7 @@ export function salesFilterFields(hints: { customers: string[]; products: string
     { type: "text", key: "orderNo", label: "单号", placeholder: "请输入单号" },
     { type: "text", key: "remark", label: "备注", placeholder: "请输入备注" },
     { type: "select", key: "ship", label: "送货状态", options: SHIP_OPTIONS },
+    { type: "select", key: "pay", label: "收款状态", options: PAY_OPTIONS },
     { type: "dates", from: "from", to: "to", label: "销售日期" },
     { type: "text", key: "product", label: "产品", placeholder: "请选择或输入", options: hints.products },
     { type: "text", key: "color", label: "颜色", placeholder: "请选择或输入", options: hints.colors },

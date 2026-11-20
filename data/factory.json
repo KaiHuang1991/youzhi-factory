@@ -1876,7 +1876,7 @@
       "creatorId": "u_sales",
       "creatorName": "黄佳萍",
       "createdAt": "2026-11-19T15:01:28.128Z",
-      "updatedAt": "2026-11-19T15:07:14.608Z",
+      "updatedAt": "2026-11-20T16:18:26.438Z",
       "lines": [
         {
           "remark": "",
@@ -1923,6 +1923,24 @@
         }
       ],
       "events": [
+        {
+          "at": "2026-11-20T16:18:26.438Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-20T16:15:36.036Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-11-20T16:05:26.307Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
         {
           "at": "2026-11-19T15:07:14.608Z",
           "actor": "陈仓管",
@@ -2547,7 +2565,8 @@
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:07:14.608Z",
       "readBy": [
-        "u_pack"
+        "u_pack",
+        "u_sales"
       ]
     },
     {
@@ -2575,7 +2594,8 @@
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:05:24.849Z",
       "readBy": [
-        "u_pack"
+        "u_pack",
+        "u_sales"
       ]
     },
     {
@@ -2591,7 +2611,8 @@
       "createdAt": "2026-11-19T15:04:51.747Z",
       "readBy": [
         "u_pack",
-        "u_wh"
+        "u_wh",
+        "u_sales"
       ]
     },
     {
@@ -2672,7 +2693,8 @@
       "href": "/orders/o_718c3252e27e",
       "createdAt": "2026-11-19T15:01:28.128Z",
       "readBy": [
-        "u_pack"
+        "u_pack",
+        "u_sales"
       ]
     },
     {

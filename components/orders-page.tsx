@@ -12,6 +12,9 @@ import {
   orderFullyReady,
   orderReadyLabel,
   orderShippable,
+  paidAmountOf,
+  payBucket,
+  payLabel,
   shipBucket,
   shipLabel,
 } from "@/lib/format";
@@ -77,8 +80,8 @@ export function OrdersPage() {
   };
   const rows = state.orders.filter((order) => salesOrderMatch(order, values) && stageHit(order, values.stage || "", state));
   const fields: FilterField[] = salesFilterFields(hints);
-  const shipIndex = fields.findIndex((field) => field.type === "select" && field.key === "ship");
-  fields.splice(shipIndex + 1, 0, { type: "select", key: "stage", label: "单据状态", options: STAGE_OPTIONS });
+  const payIndex = fields.findIndex((field) => field.type === "select" && field.key === "pay");
+  fields.splice(payIndex + 1, 0, { type: "select", key: "stage", label: "单据状态", options: STAGE_OPTIONS });
   const view = pageOf(rows, page);
 
   return (
@@ -120,9 +123,9 @@ export function OrdersPage() {
               {view.slice.map((order) => {
                 const contract = orderAmount(order);
                 const sent = deliveredAmount(order);
-                const received = 0;
+                const received = paidAmountOf(order);
                 const unpaid = Math.max(0, contract - received);
-                const pay = received <= 0 || contract <= 0 ? "none" : received + 0.001 >= contract ? "full" : "partial";
+                const pay = payBucket(order);
                 const ship = shipBucket(order);
                 const canPack = packReady(order, state);
                 const stockReady = orderFullyReady(order);
@@ -137,7 +140,7 @@ export function OrdersPage() {
                     <td className="num">{money(sent)}</td>
                     <td className="num">{money(unpaid)}</td>
                     <td className="num">{money(received)}</td>
-                    <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{pay === "full" ? "全部收款" : pay === "partial" ? "部分收款" : "未收款"}</td>
+                    <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{payLabel(order)}</td>
                     <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
                     <td>{order.creatorName}</td>
                     <td>

@@ -1,4 +1,4 @@
-import { isoDay, shipBucket } from "./format";
+import { isoDay, payBucket, shipBucket } from "./format";
 import type { SalesOrder } from "./types";
 
 export function queryOf(values: Record<string, string>, key: string) {
@@ -29,6 +29,7 @@ export function salesOrderMatch(order: SalesOrder, values: Record<string, string
   const remark = queryOf(values, "remark");
   if (remark && !`${order.remark} ${order.lines.map((line) => line.remark).join(" ")}`.toLowerCase().includes(remark)) return false;
   if (values.ship && shipBucket(order) !== values.ship) return false;
+  if (values.pay && payBucket(order) !== values.pay) return false;
   if (!dateHit(order.orderDate, values.from || "", values.to || "")) return false;
   const product = queryOf(values, "product");
   if (product && !order.lines.some((line) => `${line.sku} ${line.productName}`.toLowerCase().includes(product))) return false;

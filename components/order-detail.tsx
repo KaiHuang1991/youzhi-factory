@@ -37,6 +37,7 @@ import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { PartSearch } from "./part-picker";
+import { OrderForm } from "./order-form";
 
 type Plan = Record<string, { from: number; produce: number }>;
 
@@ -55,10 +56,11 @@ type PartRow = {
   sources: string[];
 };
 
-export function OrderDetail({ id }: { id: string }) {
+export function OrderDetail({ id, startEditing = false }: { id: string; startEditing?: boolean }) {
   const router = useRouter();
   const { state, act, busy, notify } = useStore();
   const pageRef = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(startEditing);
   const [plan, setPlan] = useState<Plan>({});
   const [planFor, setPlanFor] = useState("");
   const [ship, setShip] = useState<Record<string, number>>({});
@@ -191,6 +193,16 @@ export function OrderDetail({ id }: { id: string }) {
 
   if (!state) return null;
   if (!order) return <PageHeader title="没有这张销售单" />;
+  if (editing) {
+    return (
+      <OrderForm
+        id={order.id}
+        embedded
+        onCancel={() => setEditing(false)}
+        onSaved={() => setEditing(false)}
+      />
+    );
+  }
   const partRollup = rollupWaitingParts(state).rows;
 
   const role = state.me.activeRole;
@@ -342,7 +354,7 @@ export function OrderDetail({ id }: { id: string }) {
       },
       "已复制成一张新草稿",
     );
-    if (done.ok && done.result?.id) router.push(`/orders/${done.result.id}/edit`);
+    if (done.ok && done.result?.id) router.push(`/orders/${done.result.id}`);
   }
 
   function exportOrder() {
@@ -392,10 +404,10 @@ export function OrderDetail({ id }: { id: string }) {
               <button className="btn" type="button" onClick={() => window.print()}>
                 打印送货清单
               </button>
-              {sales ? (
-                <Link className="btn btn-primary" href={`/orders/${order.id}/edit`}>
+              {sales && order.status !== "cancelled" && order.status !== "closed" ? (
+                <button className="btn btn-primary" type="button" onClick={() => setEditing(true)}>
                   编辑
-                </Link>
+                </button>
               ) : null}
             </>
           }
@@ -1173,10 +1185,10 @@ export function OrderDetail({ id }: { id: string }) {
           <button className="btn" type="button" onClick={exportOrder}>
             导出
           </button>
-          {sales ? (
-            <Link className="btn" href={`/orders/${order.id}/edit`}>
+          {sales && order.status !== "cancelled" && order.status !== "closed" ? (
+            <button className="btn" type="button" onClick={() => setEditing(true)}>
               编辑
-            </Link>
+            </button>
           ) : null}
           {sales || can(role, ["warehouse"]) ? (
             <button className="btn" type="button" onClick={goShip}>

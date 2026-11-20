@@ -1,9 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { OrderForm } from "@/components/order-form";
+import { OrderDetail } from "@/components/order-detail";
 
 export default function Page() {
   const params = useParams<{ id: string }>();
-  return <OrderForm id={params.id} />;
+  return <OrderDetail id={params.id} startEditing />;
 }

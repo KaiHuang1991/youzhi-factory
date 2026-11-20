@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { money } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import { useStore } from "./shell";
@@ -30,15 +30,45 @@ function emptyLine(): DraftLine {
   };
 }
 
+function snapshotOf(input: {
+  customerName: string;
+  contact: string;
+  address: string;
+  orderDate: string;
+  planDate: string;
+  remark: string;
+  lines: DraftLine[];
+}) {
+  return JSON.stringify({
+    customerName: input.customerName.trim(),
+    contact: input.contact.trim(),
+    address: input.address.trim(),
+    orderDate: input.orderDate,
+    planDate: input.planDate,
+    remark: input.remark.trim(),
+    lines: input.lines.map((line) => ({
+      id: line.id || "",
+      productId: line.productId,
+      variantId: line.variantId,
+      warehouseId: line.warehouseId,
+      boxCount: line.boxCount.trim(),
+      unitPrice: line.unitPrice.trim(),
+      remark: line.remark.trim(),
+    })),
+  });
+}
+
 function ProductSearch({
   products,
   productId,
   variantId,
+  locked,
   onPick,
 }: {
   products: Product[];
   productId: string;
   variantId: string;
+  locked?: boolean;
   onPick: (productId: string, variantId: string) => void;
 }) {
   const selected = products.find((item) => item.id === productId);
@@ -63,6 +93,10 @@ function ProductSearch({
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
+
+  if (locked) {
+    return <span>{selected ? `${selected.sku} ${selected.name}` : "—"}</span>;
+  }
 
   return (
     <div className="goods-pick" ref={rootRef}>
@@ -100,9 +134,21 @@ function ProductSearch({
   );
 }
 
-export function OrderForm({ id }: { id?: string }) {
-  const { state, act, busy, notify } = useStore();
+export function OrderForm({
+  id,
+  embedded,
+  onCancel,
+  onSaved,
+}: {
+  id?: string;
+  /** 嵌在销售单详情里编辑，不另开页面 */
+  embedded?: boolean;
+  onCancel?: () => void;
+  onSaved?: (orderId: string) => void;
+}) {
+  const { state, act, busy, notify, setLeaveGuard, requestLeave } = useStore();
   const router = useRouter();
+  const pathname = usePathname();
   const [customerName, setCustomerName] = useState("");
   const [contact, setContact] = useState("");
   const [address, setAddress] = useState("");
@@ -111,13 +157,26 @@ export function OrderForm({ id }: { id?: string }) {
   const [remark, setRemark] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [baseline, setBaseline] = useState("");
 
   useEffect(() => {
     if (!state || loaded) return;
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     if (!id) {
+      const starter = [emptyLine()];
       setOrderDate(today);
-      setLines([emptyLine()]);
+      setLines(starter);
+      setBaseline(
+        snapshotOf({
+          customerName: "",
+          contact: "",
+          address: "",
+          orderDate: today,
+          planDate: "",
+          remark: "",
+          lines: starter,
+        }),
+      );
       setLoaded(true);
       return;
     }
@@ -126,26 +185,63 @@ export function OrderForm({ id }: { id?: string }) {
       setLoaded(true);
       return;
     }
+    const nextLines = order.lines.map((line) => ({
+      key: line.id,
+      id: line.id,
+      productId: line.productId,
+      variantId: line.variantId,
+      warehouseId: line.warehouseId,
+      boxCount: String(line.boxCount),
+      unitPrice: String(line.unitPrice),
+      remark: line.remark,
+    }));
     setCustomerName(order.customerName);
     setContact(order.contact);
     setAddress(order.address);
     setOrderDate(order.orderDate);
     setPlanDate(order.planDate);
     setRemark(order.remark);
-    setLines(
-      order.lines.map((line) => ({
-        key: line.id,
-        id: line.id,
-        productId: line.productId,
-        variantId: line.variantId,
-        warehouseId: line.warehouseId,
-        boxCount: String(line.boxCount),
-        unitPrice: String(line.unitPrice),
-        remark: line.remark,
-      })),
+    setLines(nextLines);
+    setBaseline(
+      snapshotOf({
+        customerName: order.customerName,
+        contact: order.contact,
+        address: order.address,
+        orderDate: order.orderDate,
+        planDate: order.planDate,
+        remark: order.remark,
+        lines: nextLines,
+      }),
     );
     setLoaded(true);
   }, [state, id, loaded]);
+
+  const dirty = useMemo(() => {
+    if (!loaded || !baseline) return false;
+    return (
+      snapshotOf({
+        customerName,
+        contact,
+        address,
+        orderDate,
+        planDate,
+        remark,
+        lines,
+      }) !== baseline
+    );
+  }, [loaded, baseline, customerName, contact, address, orderDate, planDate, remark, lines]);
+
+  useEffect(() => {
+    if (!dirty) {
+      setLeaveGuard(null);
+      return;
+    }
+    setLeaveGuard({
+      href: pathname,
+      message: id ? "订单已修改但还没保存，确定放弃这些修改吗？" : "新建销售单还没保存，确定离开吗？",
+    });
+    return () => setLeaveGuard(null);
+  }, [dirty, pathname, id, setLeaveGuard]);
 
   if (!state || !loaded) return null;
   if (state.products.length === 0) return <PageHeader title="还没有产品" desc="请先由销售或管理员新建产品，再回来下单。" />;
@@ -221,7 +317,34 @@ export function OrderForm({ id }: { id?: string }) {
     if (filled.some((line) => !line.variantId || !Number(line.boxCount))) return notify("请把每一行的颜色和箱数填完整");
     const done = await act("order.save", { ...payload(), submit }, submit ? "订单已提交，等待包装排单" : "订单已保存");
     if (!done.ok) return;
-    router.push(`/orders/${done.result?.id || id}`);
+    const savedId = done.result?.id || id;
+    const nextSnap = snapshotOf({
+      customerName,
+      contact,
+      address,
+      orderDate,
+      planDate,
+      remark,
+      lines,
+    });
+    setBaseline(nextSnap);
+    setLeaveGuard(null);
+    if (onSaved) {
+      onSaved(String(savedId));
+      return;
+    }
+    if (embedded) return;
+    router.push(`/orders/${savedId}`);
+  }
+
+  function cancelEdit() {
+    const leave = () => {
+      setLeaveGuard(null);
+      if (onCancel) onCancel();
+      else if (id) router.push(`/orders/${id}`);
+      else router.push("/orders");
+    };
+    requestLeave(leave);
   }
 
   const preview = lines.map((line) => {
@@ -240,13 +363,25 @@ export function OrderForm({ id }: { id?: string }) {
   return (
     <div className="screen-only">
       <PageHeader
-        title={order ? `编辑 ${order.orderNo}` : "新建销售单"}
-        desc={editableFlow ? "第一行先留空。搜索货号或名称选入产品，再填箱数。单价按件，金额 = 箱数 × 每箱数量 × 单价。" : "可以改客户、日期、单价和箱数。箱数改多后，没送完的会回到部分交付；回到销售单点「请三楼再排单」，三楼只排多出来的箱数。已送数量超过箱数时显示超发货。已经排单或送货的行不能改产品、颜色、仓库。"}
+        title={embedded && order ? order.orderNo : order ? `编辑 ${order.orderNo}` : "新建销售单"}
+        desc={
+          editableFlow
+            ? "在本单上直接改。改完点保存；未保存就离开会提示确认。"
+            : "在本单上直接改客户、日期、单价和箱数。已排单或送货的行不能改产品、颜色、仓库。未保存就离开会提示确认。"
+        }
         extra={
-          <div className="order-no-chip" title={order ? "本单号" : "保存后使用此单号"}>
-            <span>销售单号</span>
-            <b>{orderNo}</b>
-          </div>
+          <>
+            <div className="order-no-chip" title={order ? "本单号" : "保存后使用此单号"}>
+              <span>销售单号</span>
+              <b>{orderNo}</b>
+              {dirty ? <em className="unsaved-dot" title="有未保存的修改">未保存</em> : null}
+            </div>
+            {embedded || onCancel ? (
+              <button className="btn" type="button" onClick={cancelEdit}>
+                取消
+              </button>
+            ) : null}
+          </>
         }
       />
       <div className="card">
@@ -309,14 +444,32 @@ export function OrderForm({ id }: { id?: string }) {
                 const variant = product?.variants.find((item) => item.id === line.variantId);
                 const row = state.stocks.find((item) => item.itemType === "variant" && item.itemId === line.variantId && item.warehouseId === line.warehouseId);
                 const avail = row ? row.onHand - row.reserved : null;
+                const origin = line.id ? order?.lines.find((item) => item.id === line.id) : undefined;
+                const locked = Boolean(
+                  origin &&
+                    (origin.qtyFromStock > 0 ||
+                      origin.qtyToProduce > 0 ||
+                      origin.reservedRemaining > 0 ||
+                      origin.orderPool > 0 ||
+                      origin.deliveredQty > 0 ||
+                      origin.producedQty > 0 ||
+                      origin.receivedForOrder > 0 ||
+                      origin.receivedExcess > 0),
+                );
                 return (
                   <tr key={line.key}>
                     <td>{index + 1}</td>
                     <td style={{ minWidth: 220 }}>
-                      <ProductSearch products={state.products} productId={line.productId} variantId={line.variantId} onPick={(productId, variantId) => onPick(line.key, productId, variantId)} />
+                      <ProductSearch
+                        products={state.products}
+                        productId={line.productId}
+                        variantId={line.variantId}
+                        locked={locked}
+                        onPick={(productId, variantId) => onPick(line.key, productId, variantId)}
+                      />
                     </td>
                     <td style={{ minWidth: 100 }}>
-                      <select value={line.variantId} disabled={!product} onChange={(event) => onVariant(line.key, event.target.value, line.productId)}>
+                      <select value={line.variantId} disabled={!product || locked} onChange={(event) => onVariant(line.key, event.target.value, line.productId)}>
                         <option value="">{product ? "请选择" : ""}</option>
                         {product?.variants.map((item) => (
                           <option key={item.id} value={item.id}>
@@ -326,7 +479,7 @@ export function OrderForm({ id }: { id?: string }) {
                       </select>
                     </td>
                     <td style={{ minWidth: 110 }}>
-                      <select value={line.warehouseId} disabled={!product} onChange={(event) => patch(line.key, { warehouseId: event.target.value })}>
+                      <select value={line.warehouseId} disabled={!product || locked} onChange={(event) => patch(line.key, { warehouseId: event.target.value })}>
                         {line.warehouseId ? null : <option value=""></option>}
                         {finished.map((item) => (
                           <option key={item.id} value={item.id}>
@@ -349,7 +502,12 @@ export function OrderForm({ id }: { id?: string }) {
                       <input value={line.remark} onChange={(event) => patch(line.key, { remark: event.target.value })} />
                     </td>
                     <td>
-                      <button className="btn btn-sm btn-danger" type="button" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}>
+                      <button
+                        className="btn btn-sm btn-danger"
+                        type="button"
+                        disabled={locked}
+                        onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
+                      >
                         删除
                       </button>
                     </td>

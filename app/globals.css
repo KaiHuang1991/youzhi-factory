@@ -157,6 +157,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .order-no-chip span { font-size: 12px; color: var(--muted); }
 .order-no-chip b { font-size: 16px; font-weight: 700; color: var(--brand-deep); letter-spacing: 0.02em; }
+.order-no-chip .unsaved-dot { font-size: 12px; font-style: normal; color: #b42318; font-weight: 700; }
 .card { background: #fff; border: 1px solid #c5d3df; border-radius: 10px; margin-bottom: 10px; box-shadow: var(--shadow); }
 .card-hd {
   padding: 8px 12px; border-bottom: 1px solid #c5d3df; background: #f4f8fb; font-weight: 700; color: #102838;

@@ -147,6 +147,8 @@ export interface SalesOrder {
   awaitingInbound: boolean;
   shortageNote: string;
   remark: string;
+  /** 已收款金额，未登记时按 0 */
+  paidAmount?: number;
   creatorId: string;
   creatorName: string;
   createdAt: string;

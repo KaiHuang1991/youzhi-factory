@@ -63,7 +63,7 @@ export function tabTitle(href: string, state: PublicState | null) {
   const orderEdit = href.match(/^\/orders\/([^/]+)\/edit$/);
   if (orderEdit) {
     const order = state?.orders.find((item) => item.id === orderEdit[1]);
-    return order ? `编辑 ${order.orderNo}` : "编辑销售单";
+    return order?.orderNo || "销售单";
   }
   const order = href.match(/^\/orders\/([^/]+)$/);
   if (order) return state?.orders.find((item) => item.id === order[1])?.orderNo || "销售单";
@@ -116,7 +116,7 @@ export function WorkspaceView({ href }: { href: string }): ReactNode {
   if (href === "/warehouse/reservations") return <ReservationsPage />;
   if (href === "/notifications") return <NotificationsPage />;
   const orderEdit = href.match(/^\/orders\/([^/]+)\/edit$/);
-  if (orderEdit) return <OrderForm id={orderEdit[1]} />;
+  if (orderEdit) return <OrderDetail id={orderEdit[1]} startEditing />;
   const order = href.match(/^\/orders\/([^/]+)$/);
   if (order) return <OrderDetail id={order[1]} />;
   const product = href.match(/^\/products\/([^/]+)$/);
