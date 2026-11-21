@@ -1869,14 +1869,14 @@
       "address": "金华市婺城区双龙南街 18 号",
       "orderDate": "2026-11-19",
       "planDate": "",
-      "status": "fully_delivered",
+      "status": "closed",
       "awaitingInbound": false,
       "shortageNote": "",
       "remark": "",
       "creatorId": "u_sales",
       "creatorName": "黄佳萍",
       "createdAt": "2026-11-19T15:01:28.128Z",
-      "updatedAt": "2026-11-20T16:18:26.438Z",
+      "updatedAt": "2026-11-21T03:16:30.453Z",
       "lines": [
         {
           "remark": "",
@@ -1923,6 +1923,12 @@
         }
       ],
       "events": [
+        {
+          "at": "2026-11-21T03:16:30.453Z",
+          "actor": "黄佳萍",
+          "action": "关闭",
+          "detail": "订单关闭"
+        },
         {
           "at": "2026-11-20T16:18:26.438Z",
           "actor": "黄佳萍",
@@ -2555,6 +2561,17 @@
   ],
   "notifications": [
     {
+      "id": "n_4418e3b0b82f",
+      "roles": [
+        "packaging"
+      ],
+      "title": "订单取消",
+      "body": "黄佳萍取消了 YZ202611210001 闻莺贸易：测试。这张单已删除，不用再排单。",
+      "href": "/schedule",
+      "createdAt": "2026-11-21T03:17:02.927Z",
+      "readBy": []
+    },
+    {
       "id": "n_8b2b07eac45d",
       "roles": [
         "sales",
@@ -2879,7 +2896,8 @@
     "YZ": {
       "20261111": 1,
       "20261117": 2,
-      "20261119": 5
+      "20261119": 5,
+      "20261121": 1
     },
     "SC": {
       "20261117": 1,
