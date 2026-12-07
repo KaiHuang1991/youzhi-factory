@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { money } from "@/lib/format";
 import type { Product } from "@/lib/types";
+import { uid } from "@/lib/uid";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
 
@@ -20,7 +21,7 @@ interface DraftLine {
 
 function emptyLine(): DraftLine {
   return {
-    key: crypto.randomUUID(),
+    key: uid(),
     productId: "",
     variantId: "",
     warehouseId: "",

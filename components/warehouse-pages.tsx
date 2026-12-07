@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { INBOUND_STATUS_LABEL, LEDGER_LABEL, ORDER_STATUS_LABEL, OUTBOUND_STATUS_LABEL, can, fmtTime, seesPartQty } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
-import type { InboundLine, Product } from "@/lib/types";
+import type { InboundLine, LedgerEntry, Product, PublicState } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
@@ -12,6 +12,78 @@ import { PageHeader, ReasonDialog, Tag } from "./ui";
 
 function ticketQty(lines: InboundLine[]) {
   return lines.reduce((sum, line) => sum + (line.actualForOrder ?? line.forOrderQty) + (line.actualExcess ?? line.excessQty), 0);
+}
+
+/** 从说明里抠箱数（本单池出入库常不改现存） */
+function qtyFromLedgerNote(entry: LedgerEntry) {
+  const match = entry.note.match(/([+-]?\d+)\s*箱/);
+  if (!match) return 0;
+  const n = Math.abs(Number(match[1]) || 0);
+  if (!n) return 0;
+  if (entry.type === "outbound" || entry.type === "release") return -n;
+  if (entry.type === "inbound" || entry.type === "reserve" || entry.type === "adjust") {
+    return entry.note.includes("-") && /-\d+\s*箱/.test(entry.note) ? -n : n;
+  }
+  return entry.deltaOnHand || n;
+}
+
+/** 库存流水展示：订单 / 业务员 / 产品 / 出入数量（兼容旧流水） */
+function ledgerViewOf(entry: LedgerEntry, state: PublicState) {
+  let orderId = "";
+  let orderNo = "—";
+  let salesName = "—";
+  let productName = "—";
+  let qty = entry.deltaOnHand !== 0 ? entry.deltaOnHand : entry.deltaReserved !== 0 && (entry.type === "reserve" || entry.type === "release") ? entry.deltaReserved : 0;
+  if (qty === 0) qty = qtyFromLedgerNote(entry);
+
+  if (entry.itemType === "variant") {
+    for (const product of state.products) {
+      const variant = product.variants.find((item) => item.id === entry.itemId);
+      if (!variant) continue;
+      productName = `${product.sku} ${product.name} ${variant.color}`;
+      break;
+    }
+  } else {
+    const part = state.parts.find((item) => item.id === entry.itemId);
+    if (part) productName = `${part.sku} ${part.name}${part.spec ? ` ${part.spec}` : ""}`;
+  }
+
+  if (entry.type === "adjust") {
+    // 手改库存：显示仓管操作人
+    salesName = entry.actor || "—";
+  } else if (entry.refType === "order") {
+    const order = state.orders.find((item) => item.id === entry.refId);
+    if (order) {
+      orderId = order.id;
+      orderNo = order.orderNo;
+      salesName = order.creatorName;
+    }
+  } else if (entry.refType === "inbound") {
+    const ticket = state.inbounds.find((item) => item.id === entry.refId || item.ticketNo === entry.refId);
+    if (ticket) {
+      orderId = ticket.orderId || "";
+      const order = ticket.orderId ? state.orders.find((item) => item.id === ticket.orderId) : undefined;
+      orderNo = ticket.orderNo || order?.orderNo || "—";
+      salesName = order?.creatorName || entry.actor || "—";
+    } else {
+      salesName = entry.actor || "—";
+    }
+  } else if (entry.refType === "outbound") {
+    const ticket = state.outbounds.find((item) => item.id === entry.refId || item.ticketNo === entry.refId);
+    if (ticket) {
+      orderId = ticket.orderId;
+      orderNo = ticket.orderNo;
+      const order = state.orders.find((item) => item.id === ticket.orderId);
+      salesName = order?.creatorName || ticket.requestedByName || "—";
+    }
+  }
+
+  return { orderId, orderNo, salesName, productName, qty };
+}
+
+function fmtQty(qty: number) {
+  if (qty > 0) return `+${qty}`;
+  return String(qty);
 }
 
 function blankPackLine(productId: string, variantId: string) {
@@ -306,8 +378,8 @@ export function InboundList() {
                   <td>
                     <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
                   </td>
-                  <td>{ticket.createdBy}</td>
-                  <td>{fmtTime(ticket.createdAt)}</td>
+                  <td>{ticket.status === "pending" ? "待仓管确认" : ticket.confirmedBy || ticket.createdBy}</td>
+                  <td>{fmtTime(ticket.confirmedAt || ticket.createdAt)}</td>
                   <td>
                     {canPack ? (
                       <Link href={`/warehouse/inbound/${ticket.id}`}>{ticket.status === "pending" ? "去确认" : "查看"}</Link>
@@ -578,38 +650,41 @@ export function OutboundPage() {
               <tr>
                 <th>出库单</th>
                 <th>销售单</th>
+                <th>业务员</th>
                 <th>客户</th>
-                <th>申请人</th>
                 <th className="num">箱数</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {requestView.slice.map((ticket) => (
-                <tr key={ticket.id}>
-                  <td className="strong">{ticket.ticketNo}</td>
-                  <td>
-                    <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
-                  </td>
-                  <td>{ticket.customerName}</td>
-                  <td>{ticket.requestedByName}</td>
-                  <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
-                  <td className="links">
-                    {canConfirm ? (
-                      <>
-                        <button className="btn btn-sm btn-danger" type="button" onClick={() => setRejectId(ticket.id)}>
-                          驳回
-                        </button>
-                        <button className="btn btn-sm btn-primary" type="button" disabled={busy} onClick={() => act("outbound.confirm", { id: ticket.id }, "已确认出库")}>
-                          确认出库
-                        </button>
-                      </>
-                    ) : (
-                      <Link href={`/orders/${ticket.orderId}`}>查看</Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {requestView.slice.map((ticket) => {
+                const order = state.orders.find((item) => item.id === ticket.orderId);
+                return (
+                  <tr key={ticket.id}>
+                    <td className="strong">{ticket.ticketNo}</td>
+                    <td>
+                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
+                    </td>
+                    <td>{order?.creatorName || ticket.requestedByName}</td>
+                    <td>{ticket.customerName}</td>
+                    <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
+                    <td className="links">
+                      {canConfirm ? (
+                        <>
+                          <button className="btn btn-sm btn-danger" type="button" onClick={() => setRejectId(ticket.id)}>
+                            驳回
+                          </button>
+                          <button className="btn btn-sm btn-primary" type="button" disabled={busy} onClick={() => act("outbound.confirm", { id: ticket.id }, "已确认出库")}>
+                            确认出库
+                          </button>
+                        </>
+                      ) : (
+                        <Link href={`/orders/${ticket.orderId}`}>查看</Link>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {requestView.total === 0 ? (
                 <tr>
                   <td colSpan={6}>
@@ -630,6 +705,7 @@ export function OutboundPage() {
               <tr>
                 <th>出库单</th>
                 <th>销售单</th>
+                <th>业务员</th>
                 <th>状态</th>
                 <th className="num">箱数</th>
                 <th>确认人</th>
@@ -637,23 +713,27 @@ export function OutboundPage() {
               </tr>
             </thead>
             <tbody>
-              {historyView.slice.map((ticket) => (
-                <tr key={ticket.id}>
-                  <td>{ticket.ticketNo}</td>
-                  <td>
-                    <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
-                  </td>
-                  <td>
-                    <Tag value={ticket.status} label={OUTBOUND_STATUS_LABEL[ticket.status]} />
-                  </td>
-                  <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
-                  <td>{ticket.confirmedByName || "—"}</td>
-                  <td>{fmtTime(ticket.confirmedAt || ticket.requestedAt)}</td>
-                </tr>
-              ))}
+              {historyView.slice.map((ticket) => {
+                const order = state.orders.find((item) => item.id === ticket.orderId);
+                return (
+                  <tr key={ticket.id}>
+                    <td>{ticket.ticketNo}</td>
+                    <td>
+                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
+                    </td>
+                    <td>{order?.creatorName || ticket.requestedByName}</td>
+                    <td>
+                      <Tag value={ticket.status} label={OUTBOUND_STATUS_LABEL[ticket.status]} />
+                    </td>
+                    <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
+                    <td>{ticket.confirmedByName || "—"}</td>
+                    <td>{fmtTime(ticket.confirmedAt || ticket.requestedAt)}</td>
+                  </tr>
+                );
+              })}
               {historyView.total === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty">{missed ? "没有匹配的单号" : "还没有出库记录"}</div>
                   </td>
                 </tr>
@@ -682,20 +762,20 @@ export function OutboundPage() {
 
 export function StockPage() {
   const { state, act, busy, notify } = useStore();
-  const [adjust, setAdjust] = useState<{ itemType: "variant" | "part"; itemId: string; warehouseId: string; name: string; delta: string } | null>(null);
   const [stockFilter, setStockFilter] = useState<Record<string, string>>({});
   const [poolFilter, setPoolFilter] = useState<Record<string, string>>({});
   const [ledgerFilter, setLedgerFilter] = useState<Record<string, string>>({});
   const [variantPage, setVariantPage] = useState(1);
   const [poolPage, setPoolPage] = useState(1);
   const [ledgerPage, setLedgerPage] = useState(1);
+  const [editing, setEditing] = useState<{ variantId: string; field: "onHand" | "stockLower"; value: string } | null>(null);
   if (!state) return null;
   const role = state.me.activeRole;
   const canView = role === "sales" || role === "packaging" || role === "warehouse" || role === "admin";
   if (!canView) {
     return <PageHeader title="库存查询" desc="库存查询只对业务、包装和仓库开放。" />;
   }
-  const canAdjust = can(role, ["warehouse"]);
+  const canEdit = can(role, ["warehouse"]);
   const finishedWh = state.warehouses.filter((item) => item.kind === "finished");
   const variantRows = state.products.flatMap((product) =>
     product.variants.map((variant) => {
@@ -708,8 +788,7 @@ export function StockPage() {
     if (!textHit(variant.color, queryOf(stockFilter, "color"))) return false;
     if (stockFilter.warehouseId && warehouseId !== stockFilter.warehouseId) return false;
     const onHand = stock?.onHand || 0;
-    const avail = onHand - (stock?.reserved || 0);
-    if (stockFilter.stock === "low" && !(avail < variant.stockLower)) return false;
+    if (stockFilter.stock === "low" && !(onHand < variant.stockLower)) return false;
     if (stockFilter.stock === "has" && onHand <= 0) return false;
     if (stockFilter.stock === "empty" && onHand !== 0) return false;
     return true;
@@ -719,16 +798,52 @@ export function StockPage() {
       .filter((line) => line.orderPool > 0 && textHit(order.orderNo, queryOf(poolFilter, "orderNo")) && textHit(order.customerName, queryOf(poolFilter, "customer")) && textHit(`${line.sku} ${line.productName}`, queryOf(poolFilter, "product")) && textHit(line.color, queryOf(poolFilter, "color")))
       .map((line) => ({ order, line })),
   );
-  const ledgerRows = state.ledger.filter((entry) => entry.itemType === "variant" && textHit(entry.note, queryOf(ledgerFilter, "note")) && dateHit(entry.at, ledgerFilter.from || "", ledgerFilter.to || ""));
+  const ledgerRows = state.ledger
+    .filter((entry) => entry.itemType === "variant")
+    .map((entry) => ({ entry, view: ledgerViewOf(entry, state) }))
+    .filter(({ entry, view }) => {
+      const q = queryOf(ledgerFilter, "note");
+      if (q && !textHit(entry.note, q) && !textHit(view.orderNo, q) && !textHit(view.salesName, q) && !textHit(view.productName, q)) return false;
+      return dateHit(entry.at, ledgerFilter.from || "", ledgerFilter.to || "");
+    });
   const variantView = pageOf(variantRows, variantPage);
   const poolView = pageOf(pools, poolPage);
   const ledgerView = pageOf(ledgerRows, ledgerPage);
+
+  function startEdit(variantId: string, field: "onHand" | "stockLower", current: number) {
+    setEditing({ variantId, field, value: String(current) });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+  }
+
+  async function saveEdit(warehouseId: string, current: { onHand: number; stockLower: number }) {
+    if (!editing) return;
+    const { variantId, field, value } = editing;
+    if (!/^\d+$/.test(value)) {
+      notify(field === "onHand" ? "成品库存请输入非负整数" : "下限请输入非负整数");
+      return;
+    }
+    const next = Number(value);
+    if (field === "onHand" && next === current.onHand) {
+      setEditing(null);
+      return;
+    }
+    if (field === "stockLower" && next === current.stockLower) {
+      setEditing(null);
+      return;
+    }
+    const payload = field === "onHand" ? { variantId, warehouseId, onHand: next } : { variantId, warehouseId, stockLower: next };
+    const done = await act("stock.setFinished", payload, field === "onHand" ? "成品库存已更新" : "库存下限已更新");
+    if (done.ok) setEditing(null);
+  }
 
   return (
     <div>
       <PageHeader
         title="库存查询"
-        desc="成品库存是仓库里的总箱数，占用库存是已被订单预留的箱数，可用数量 = 成品库存 − 占用库存。本单可出货池不属于公共库存，只服务原订单。"
+        desc="点「改」再编辑成品库存或下限；占用库存由订单决定不可改；可用数量 = 成品库存 − 占用库存。"
       />
       <div className="card">
         <div className="card-hd">成品</div>
@@ -773,37 +888,104 @@ export function StockPage() {
                 <th className="num">占用库存</th>
                 <th className="num">可用数量</th>
                 <th className="num">下限</th>
-                {canAdjust ? <th></th> : null}
               </tr>
             </thead>
             <tbody>
               {variantView.slice.map(({ product, variant, stock, warehouseId }) => {
                 const onHand = stock?.onHand || 0;
                 const reserved = stock?.reserved || 0;
-                const avail = onHand - reserved;
+                const editingOnHand = editing?.variantId === variant.id && editing.field === "onHand";
+                const editingLower = editing?.variantId === variant.id && editing.field === "stockLower";
+                const shownOnHand = editingOnHand ? Number(editing.value || 0) : onHand;
+                const avail = shownOnHand - reserved;
+                const lower = editingLower ? Number(editing.value || 0) : variant.stockLower;
+                const lowStock = onHand < variant.stockLower;
                 return (
-                  <tr key={variant.id}>
+                  <tr key={variant.id} className={lowStock ? "stock-low" : undefined}>
                     <td>{product.sku}</td>
                     <td>{product.name}</td>
                     <td>{variant.color}</td>
                     <td>{state.warehouses.find((item) => item.id === warehouseId)?.name}</td>
-                    <td className="num">{onHand}</td>
-                    <td className="num">{reserved}</td>
-                    <td className={avail < variant.stockLower ? "num low" : "num"}>{avail}</td>
-                    <td className="num">{variant.stockLower}</td>
-                    {canAdjust ? (
-                      <td>
-                        <button className="btn btn-sm" type="button" onClick={() => setAdjust({ itemType: "variant", itemId: variant.id, warehouseId, name: `${product.sku} ${variant.color}`, delta: "" })}>
-                          调整
-                        </button>
-                      </td>
-                    ) : null}
+                    <td className="num">
+                      {editingOnHand ? (
+                        <span className="stock-edit-row">
+                          <input
+                            className="qty-input"
+                            inputMode="numeric"
+                            autoFocus
+                            aria-label={`${product.sku} ${variant.color}成品库存`}
+                            disabled={busy}
+                            value={editing.value}
+                            onChange={(event) => setEditing({ ...editing, value: event.target.value.replace(/[^\d]/g, "") })}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") saveEdit(warehouseId, { onHand, stockLower: variant.stockLower });
+                              if (event.key === "Escape") cancelEdit();
+                            }}
+                          />
+                          <button className="stock-ok" type="button" disabled={busy} onClick={() => saveEdit(warehouseId, { onHand, stockLower: variant.stockLower })}>
+                            保存
+                          </button>
+                          <button className="stock-cancel" type="button" disabled={busy} onClick={cancelEdit}>
+                            取消
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="stock-cell">
+                          <span className="stock-val">{onHand}</span>
+                          {canEdit ? (
+                            <button className="stock-edit-btn" type="button" disabled={busy} onClick={() => startEdit(variant.id, "onHand", onHand)}>
+                              改
+                            </button>
+                          ) : null}
+                        </span>
+                      )}
+                    </td>
+                    <td className="num" title="由订单占用自动汇总，不可手改">
+                      <span className="stock-val">{reserved}</span>
+                    </td>
+                    <td className={avail < lower ? "num low" : "num"} title="成品库存 − 占用库存">
+                      <span className="stock-val">{avail}</span>
+                    </td>
+                    <td className="num">
+                      {editingLower ? (
+                        <span className="stock-edit-row">
+                          <input
+                            className="qty-input"
+                            inputMode="numeric"
+                            autoFocus
+                            aria-label={`${product.sku} ${variant.color}下限`}
+                            disabled={busy}
+                            value={editing.value}
+                            onChange={(event) => setEditing({ ...editing, value: event.target.value.replace(/[^\d]/g, "") })}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") saveEdit(warehouseId, { onHand, stockLower: variant.stockLower });
+                              if (event.key === "Escape") cancelEdit();
+                            }}
+                          />
+                          <button className="stock-ok" type="button" disabled={busy} onClick={() => saveEdit(warehouseId, { onHand, stockLower: variant.stockLower })}>
+                            保存
+                          </button>
+                          <button className="stock-cancel" type="button" disabled={busy} onClick={cancelEdit}>
+                            取消
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="stock-cell">
+                          <span className="stock-val">{variant.stockLower}</span>
+                          {canEdit ? (
+                            <button className="stock-edit-btn" type="button" disabled={busy} onClick={() => startEdit(variant.id, "stockLower", variant.stockLower)}>
+                              改
+                            </button>
+                          ) : null}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
               {variantView.total === 0 ? (
                 <tr>
-                  <td colSpan={canAdjust ? 9 : 8}>
+                  <td colSpan={8}>
                     <div className="empty">{filtering(stockFilter) ? "没有符合条件的成品库存" : "还没有成品"}</div>
                   </td>
                 </tr>
@@ -879,7 +1061,7 @@ export function StockPage() {
           plain
           idPrefix="ledger"
           fields={[
-            { type: "text", key: "note", label: "单号", placeholder: "请输入单号" },
+            { type: "text", key: "note", label: "单号 / 业务员 / 产品", placeholder: "请输入关键词" },
             { type: "dates", from: "from", to: "to", label: "日期" },
           ]}
           values={ledgerFilter}
@@ -898,21 +1080,27 @@ export function StockPage() {
               <tr>
                 <th>时间</th>
                 <th>类型</th>
-                <th className="num">现存变化</th>
-                <th className="num">占用变化</th>
-                <th>操作人</th>
-                <th>说明</th>
+                <th>订单</th>
+                <th>业务员</th>
+                <th>产品名称</th>
+                <th className="num">出/入库数量</th>
               </tr>
             </thead>
             <tbody>
-              {ledgerView.slice.map((entry) => (
+              {ledgerView.slice.map(({ entry, view }) => (
                 <tr key={entry.id}>
                   <td>{fmtTime(entry.at)}</td>
                   <td>{LEDGER_LABEL[entry.type] || entry.type}</td>
-                  <td className="num">{entry.deltaOnHand > 0 ? `+${entry.deltaOnHand}` : entry.deltaOnHand}</td>
-                  <td className="num">{entry.deltaReserved > 0 ? `+${entry.deltaReserved}` : entry.deltaReserved}</td>
-                  <td>{entry.actor}</td>
-                  <td>{entry.note}</td>
+                  <td>
+                    {view.orderId ? (
+                      <Link href={`/orders/${view.orderId}`}>{view.orderNo}</Link>
+                    ) : (
+                      view.orderNo
+                    )}
+                  </td>
+                  <td>{view.salesName}</td>
+                  <td>{view.productName}</td>
+                  <td className="num">{fmtQty(view.qty)}</td>
                 </tr>
               ))}
               {ledgerView.total === 0 ? (
@@ -927,44 +1115,6 @@ export function StockPage() {
         </div>
         <ListFoot total={ledgerView.total} page={ledgerView.current} pages={ledgerView.pages} onPage={setLedgerPage} />
       </div>
-      {adjust ? (
-        <div className="modal-mask">
-          <div className="modal">
-            <div className="modal-title">
-              <span>调整库存 · {adjust.name}</span>
-              <button type="button" aria-label="关闭" onClick={() => setAdjust(null)}>
-                ×
-              </button>
-            </div>
-            <div className="modal-body">
-              <label className="field">
-                <span>增减数量（正数盘盈，负数盘亏）</span>
-                <input value={adjust.delta} autoFocus onChange={(event) => setAdjust({ ...adjust, delta: event.target.value })} />
-              </label>
-              <div className="modal-actions">
-                <button className="btn" type="button" onClick={() => setAdjust(null)}>
-                  取消
-                </button>
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    const done = await act(
-                      "stock.adjust",
-                      { itemType: adjust.itemType, itemId: adjust.itemId, warehouseId: adjust.warehouseId, delta: Number(adjust.delta) },
-                      "库存已调整",
-                    );
-                    if (done.ok) setAdjust(null);
-                  }}
-                >
-                  保存
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { INBOUND_STATUS_LABEL, WO_STATUS_LABEL, can, fmtTime, seesPartQty } from "@/lib/format";
+import { INBOUND_STATUS_LABEL, WO_STATUS_LABEL, can, fmtTime, partAvailOf, seesPartQty } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -324,6 +324,7 @@ export function ProductionDetail({ id }: { id: string }) {
                 <th>入库单</th>
                 <th>配件</th>
                 <th className="num">数量</th>
+                <th className="num">可用库存</th>
                 <th>状态</th>
                 <th>操作人</th>
                 <th>时间</th>
@@ -333,6 +334,12 @@ export function ProductionDetail({ id }: { id: string }) {
               {recordView.slice.map((ticket) => {
                 const qty = ticket.lines.reduce((sum, line) => sum + (line.actualForOrder ?? line.forOrderQty) + (line.actualExcess ?? line.excessQty), 0);
                 const unit = ticket.lines[0]?.unit || "";
+                const stockText = ticket.lines
+                  .map((line) => {
+                    const part = state.parts.find((item) => item.id === line.itemId);
+                    return `${partAvailOf(state, line.itemId)}${part?.unit || line.unit || ""}`;
+                  })
+                  .join("，");
                 return (
                   <tr key={ticket.id}>
                     <td className="strong">
@@ -343,6 +350,7 @@ export function ProductionDetail({ id }: { id: string }) {
                       {qty}
                       {unit}
                     </td>
+                    <td className="num">{stockText || "—"}</td>
                     <td>
                       <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
                     </td>
@@ -353,7 +361,7 @@ export function ProductionDetail({ id }: { id: string }) {
               })}
               {recordView.total === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty">{filtering(recordFilter) ? "没有符合条件的入库单" : "还没有入库记录"}</div>
                   </td>
                 </tr>

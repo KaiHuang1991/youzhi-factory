@@ -269,12 +269,27 @@ export function orderFullyReady(order: SalesOrder) {
   return order.lines.every((line) => lineUncovered(line) === 0);
 }
 
-/** 销售端「销售单」角标：已备齐、可申请出库的订单数 */
-export function ordersReadyForSales(orders: SalesOrder[]) {
-  return orders.filter((order) => orderFullyReady(order));
+/** 是否已有待仓库确认的发货申请 */
+export function orderHasPendingShip(
+  orderId: string,
+  outbounds: { orderId: string; status: string }[],
+) {
+  return outbounds.some((ticket) => ticket.orderId === orderId && ticket.status === "requested");
 }
 
-export function orderReadyLabel(order: SalesOrder) {
+/** 销售端「销售单」角标：已备齐且尚未提交发货申请的订单数 */
+export function ordersReadyForSales(
+  orders: SalesOrder[],
+  outbounds: { orderId: string; status: string }[] = [],
+) {
+  return orders.filter((order) => orderFullyReady(order) && !orderHasPendingShip(order.id, outbounds));
+}
+
+export function orderReadyLabel(
+  order: SalesOrder,
+  outbounds: { orderId: string; status: string }[] = [],
+) {
+  if (orderHasPendingShip(order.id, outbounds)) return "等待仓库发货";
   if (order.awaitingInbound) return "待入库";
   if (orderFullyReady(order)) return "全部备齐";
   if (orderShippable(order) > 0) return "部分可出";
@@ -284,6 +299,20 @@ export function orderReadyLabel(order: SalesOrder) {
 
 export function availOf(onHand: number, reserved: number) {
   return onHand - reserved;
+}
+
+/** 配件可用库存（现存 − 占用） */
+export function partAvailOf(
+  state: {
+    parts: { id: string; warehouseId: string }[];
+    stocks: { itemType: string; itemId: string; warehouseId: string; onHand: number; reserved: number }[];
+  },
+  partId: string,
+) {
+  const part = state.parts.find((item) => item.id === partId);
+  if (!part) return 0;
+  const row = state.stocks.find((item) => item.itemType === "part" && item.itemId === partId && item.warehouseId === part.warehouseId);
+  return row ? row.onHand - row.reserved : 0;
 }
 
 export function colorFill(color: string) {

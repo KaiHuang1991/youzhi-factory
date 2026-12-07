@@ -58,7 +58,86 @@ export function orderPartsComplete(
   });
 }
 
-/** 库存已够、可以立刻点「分配」的待处理订单（必须全部齐全） */
+function lineOrderBomNeed(
+  line: SalesOrder["lines"][number],
+  input: { products: Product[] },
+) {
+  const need = new Map<string, number>();
+  const pieces = line.boxCount * line.packQty;
+  if (pieces <= 0) return need;
+  const product = input.products.find((item) => item.id === line.productId);
+  for (const link of product?.bom || []) {
+    const qty = pieces * Math.max(0, link.qty);
+    if (qty > 0) need.set(link.partId, (need.get(link.partId) || 0) + qty);
+  }
+  return need;
+}
+
+/** 按成品分组：哪些款配件库存已够可先分配 */
+export function productsReadyToAllocate(
+  order: SalesOrder,
+  input: { products: Product[]; parts: Part[]; stocks: StockRow[]; workOrders: WorkOrder[] },
+) {
+  const ready: { productId: string; label: string; lineIds: string[] }[] = [];
+  const seen = new Set<string>();
+  const availLeft = new Map<string, number>();
+  for (const part of input.parts) availLeft.set(part.id, partAvail(input.stocks, part));
+
+  for (const line of order.lines) {
+    if (seen.has(line.productId)) continue;
+    seen.add(line.productId);
+    const group = order.lines.filter((item) => item.productId === line.productId);
+    const selected = new Set(group.map((item) => item.id));
+    const want = new Map<string, number>();
+    const otherNeed = new Map<string, number>();
+    for (const row of order.lines) {
+      const bom = lineOrderBomNeed(row, input);
+      const target = selected.has(row.id) ? want : otherNeed;
+      for (const [partId, qty] of bom) target.set(partId, (target.get(partId) || 0) + qty);
+    }
+    const toIssue = new Map<string, number>();
+    for (const [partId, need] of want) {
+      const issued = issuedOf(order, partId);
+      const issuedForSelected = Math.max(0, issued - (otherNeed.get(partId) || 0));
+      const gap = Math.max(0, need - issuedForSelected);
+      if (gap > 0) toIssue.set(partId, gap);
+    }
+    if (![...toIssue.values()].some((qty) => qty > 0)) continue;
+    let ok = true;
+    for (const [partId, qty] of toIssue) {
+      if ((availLeft.get(partId) || 0) < qty) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    for (const [partId, qty] of toIssue) availLeft.set(partId, (availLeft.get(partId) || 0) - qty);
+    const product = input.products.find((item) => item.id === line.productId);
+    ready.push({
+      productId: line.productId,
+      lineIds: group.map((item) => item.id),
+      label: product ? `${product.sku} ${product.name}` : line.sku,
+    });
+  }
+  return ready;
+}
+
+/** 某成品行按订单箱数所需配件是否已分配够（可先安排该款包装） */
+export function linePartsIssuedForProduce(
+  order: SalesOrder,
+  line: SalesOrder["lines"][number],
+  _produceBoxes: number,
+  input: { products: Product[]; parts: Part[] },
+) {
+  const bom = lineOrderBomNeed(line, input);
+  if (![...bom.values()].some((qty) => qty > 0)) return true;
+  for (const [partId, need] of bom) {
+    if (issuedOf(order, partId) < need) return false;
+  }
+  return true;
+}
+
+/** 库存已够、可以立刻点「分配」的待处理订单（整单齐或至少一款齐） */
 export function ordersReadyToAllocate(input: {
   orders: SalesOrder[];
   products: Product[];
@@ -66,10 +145,12 @@ export function ordersReadyToAllocate(input: {
   stocks: StockRow[];
   workOrders: WorkOrder[];
 }) {
-  return waitingPackOrders(input.orders).filter((order) => orderPartsComplete(order, input));
+  return waitingPackOrders(input.orders).filter(
+    (order) => orderPartsComplete(order, input) || productsReadyToAllocate(order, input).length > 0,
+  );
 }
 
-/** 侧栏「排单」角标：待安排一楼 + 已可分配 + 草稿排单 */
+/** 侧栏「排单」角标：仅「还需一楼生产」+ 草稿。配件已够可分配的改计到销售单。 */
 export function schedulePackagingBadge(input: {
   schedules: PartSchedule[];
   inbounds: InboundTicket[];
@@ -80,9 +161,7 @@ export function schedulePackagingBadge(input: {
   stocks: StockRow[];
 }) {
   const drafts = input.schedules.filter((ticket) => ticket.status === "draft").length;
-  const readyIds = new Set(ordersReadyToAllocate(input).map((order) => order.id));
   const arrangeWaiting = waitingPackOrders(input.orders).filter((order) => {
-    if (readyIds.has(order.id)) return false;
     const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
     return needs.some((line) => {
       const left = Math.max(0, line.qty - issuedOf(order, line.partId));
@@ -94,7 +173,24 @@ export function schedulePackagingBadge(input: {
       return left > avail + withFloor;
     });
   }).length;
-  return drafts + arrangeWaiting + readyIds.size;
+  return drafts + arrangeWaiting;
+}
+
+/** 侧栏「销售单」包装角标：可分配 / 可包装（配件已够或已领齐），不含还需一楼的缺单 */
+export function packagingOrdersBadge(input: {
+  orders: SalesOrder[];
+  products: Product[];
+  parts: Part[];
+  stocks: StockRow[];
+  workOrders: WorkOrder[];
+}) {
+  const ids = new Set(ordersReadyToAllocate(input).map((order) => order.id));
+  for (const order of waitingPackOrders(input.orders)) {
+    if (ids.has(order.id)) continue;
+    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
+    if (!needs.length || needs.every((line) => issuedOf(order, line.partId) >= line.qty)) ids.add(order.id);
+  }
+  return ids.size;
 }
 
 /** 侧栏「配件库存」角标：未读的配件入库提醒 */

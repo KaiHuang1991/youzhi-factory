@@ -6,8 +6,7 @@ import { Suspense, createContext, useCallback, useContext, useEffect, useLayoutE
 import type { ReactNode } from "react";
 import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, ordersReadyForSales } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
-import { ordersReadyToPack } from "@/lib/part-demand";
-import { partsInboundBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
+import { partsInboundBadge, packagingOrdersBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
 import { watchTableResize } from "./table-resize";
 import { Modal } from "./ui";
@@ -184,6 +183,15 @@ export function Shell({ children }: { children: ReactNode }) {
         return avail < part.stockLower;
       }).length
     : 0;
+  const lowFinishedCount = state
+    ? state.products.reduce((sum, product) => {
+        const n = product.variants.filter((variant) => {
+          const stock = state.stocks.find((row) => row.itemType === "variant" && row.itemId === variant.id && row.warehouseId === product.warehouseId);
+          return (stock?.onHand || 0) < variant.stockLower;
+        }).length;
+        return sum + n;
+      }, 0)
+    : 0;
   const partInboundUnread = state ? partsInboundBadge(state.notifications) : 0;
   const partsStockWaiting = partInboundUnread + lowPartCount;
 
@@ -248,10 +256,10 @@ export function Shell({ children }: { children: ReactNode }) {
     ? state.inbounds.filter((ticket) => ticket.status === "pending" && ticket.source !== "part" && (ticket.source === "pack" || ticket.source === "production")).length
     : 0;
   const scheduleWaiting = state ? schedulePackagingBadge(state) : 0;
-  const packReadyCount = state ? ordersReadyToPack(state).length : 0;
-  const shipReadyCount = state ? ordersReadyForSales(state.orders).length : 0;
-  // 销售单角标只给业务/包装：销售看「全部备齐」，包装看「可包装」；仓库不显示，改看出库送货待确认数
-  const ordersBadge = role === "sales" ? shipReadyCount : role === "packaging" ? packReadyCount : role === "admin" ? shipReadyCount + packReadyCount : 0;
+  const packOrdersWaiting = state ? packagingOrdersBadge(state) : 0;
+  const shipReadyCount = state ? ordersReadyForSales(state.orders, state.outbounds).length : 0;
+  // 销售单角标：销售看「可发货」；包装看「可分配/可包装」（配件已够）；缺一楼的计在排单
+  const ordersBadge = role === "sales" ? shipReadyCount : role === "packaging" ? packOrdersWaiting : role === "admin" ? shipReadyCount + packOrdersWaiting : 0;
 
   return (
     <Ctx.Provider value={value}>
@@ -276,15 +284,17 @@ export function Shell({ children }: { children: ReactNode }) {
                         ? scheduleWaiting
                         : item.href === "/orders" && ordersBadge > 0
                           ? ordersBadge
-                          : item.href === "/parts/stock" && partsStockWaiting > 0
+                            : item.href === "/parts/stock" && partsStockWaiting > 0
                             ? partsStockWaiting
-                            : item.href === "/warehouse/outbound" && outboundRequests > 0
-                              ? outboundRequests
-                              : item.href === "/warehouse/inbound" && packInboundWaiting > 0
-                                ? packInboundWaiting
-                                : boardBadge[item.href] > 0
-                                  ? boardBadge[item.href]
-                                  : 0;
+                            : item.href === "/warehouse/stock" && lowFinishedCount > 0
+                              ? lowFinishedCount
+                              : item.href === "/warehouse/outbound" && outboundRequests > 0
+                                ? outboundRequests
+                                : item.href === "/warehouse/inbound" && packInboundWaiting > 0
+                                  ? packInboundWaiting
+                                  : boardBadge[item.href] > 0
+                                    ? boardBadge[item.href]
+                                    : 0;
                   const classes = ["nav-item", active(item.href) ? "active" : "", badge > 0 ? "has-alert" : ""]
                     .filter(Boolean)
                     .join(" ");
@@ -337,10 +347,6 @@ export function Shell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               ) : null}
-              <Link href="/notifications" className={state && state.unread > 0 ? "bell has-unread" : "bell"} aria-label="消息">
-                <BellIcon />
-                {state && state.unread > 0 ? <i>{state.unread}</i> : null}
-              </Link>
               <button
                 className="btn btn-sm"
                 type="button"
@@ -430,13 +436,4 @@ function readTabs() {
   } catch {
     return [];
   }
-}
-
-function BellIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5" />
-      <path d="M9 17a3 3 0 0 0 6 0" />
-    </svg>
-  );
 }

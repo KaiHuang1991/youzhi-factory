@@ -151,3 +151,58 @@ export function pendingPartQueues(state: PublicState) {
   }
   return { queues: [...queues.values()], covered };
 }
+
+export interface QueuePartRollup {
+  partId: string;
+  sku: string;
+  name: string;
+  spec: string;
+  unit: string;
+  qty: number;
+  short: number;
+  avail: number;
+  jobs: number;
+  scheduleNos: string[];
+  links: { href: string; label: string }[];
+}
+
+/** 待生产排单里的配件汇总，方便一楼按配件排产 */
+export function rollupQueueParts(state: PublicState): QueuePartRollup[] {
+  const rows = new Map<string, QueuePartRollup>();
+  for (const job of waitingPartJobs(state)) {
+    const label = job.orderNo || job.woNo || "排单";
+    const href = job.scheduleId ? `/schedule/${job.scheduleId}` : job.orderId ? `/orders/${job.orderId}` : job.woId ? `/production/${job.woId}` : "/production/queue";
+    for (const part of job.parts) {
+      if (part.qty <= 0 && part.short <= 0) continue;
+      const meta = state.parts.find((item) => item.id === part.partId);
+      const stock = meta
+        ? state.stocks.find((item) => item.itemType === "part" && item.itemId === part.partId && item.warehouseId === meta.warehouseId)
+        : undefined;
+      const avail = stock ? stock.onHand - stock.reserved : 0;
+      const row =
+        rows.get(part.partId) ||
+        ({
+          partId: part.partId,
+          sku: meta?.sku || "",
+          name: part.name || meta?.name || part.partId,
+          spec: meta?.spec || "",
+          unit: part.unit || meta?.unit || "",
+          qty: 0,
+          short: 0,
+          avail,
+          jobs: 0,
+          scheduleNos: [],
+          links: [],
+        } satisfies QueuePartRollup);
+      row.qty += part.qty;
+      row.short += part.short;
+      if (!row.scheduleNos.includes(label)) {
+        row.scheduleNos.push(label);
+        row.links.push({ href, label });
+        row.jobs += 1;
+      }
+      rows.set(part.partId, row);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.short - a.short || b.qty - a.qty || a.sku.localeCompare(b.sku));
+}

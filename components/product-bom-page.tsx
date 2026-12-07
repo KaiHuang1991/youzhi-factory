@@ -5,6 +5,7 @@ import { useState } from "react";
 import { can } from "@/lib/format";
 import { filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import type { Part, ProductPart } from "@/lib/types";
+import { uid } from "@/lib/uid";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { PartSearch } from "./part-picker";
@@ -41,7 +42,7 @@ function BomEditor({
     }
     setRows((current) => {
       const next = current.map((item) => (item.key === key ? { ...item, partId } : item));
-      if (partId && next.every((item) => item.partId)) next.push({ key: crypto.randomUUID(), partId: "", qty: "1" });
+      if (partId && next.every((item) => item.partId)) next.push({ key: uid(), partId: "", qty: "1" });
       return next;
     });
   }

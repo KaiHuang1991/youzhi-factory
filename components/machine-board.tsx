@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { boardCounts, boardOrders, waitingPartJobs, type BoardKey } from "@/lib/machine-board";
+import { boardCounts, boardOrders, rollupQueueParts, waitingPartJobs, type BoardKey } from "@/lib/machine-board";
 import { partReceived } from "@/lib/schedule-doc";
-import { WO_STATUS_LABEL, fmtTime } from "@/lib/format";
+import { WO_STATUS_LABEL, fmtTime, partAvailOf } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit } from "@/lib/list-filter";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -18,13 +18,83 @@ const BOARDS: { key: BoardKey; href: string; label: string }[] = [
   { key: "finished", href: "/production/finished", label: "入库完成" },
 ];
 
+function QueuePartsSummary() {
+  const { state } = useStore();
+  if (!state) return null;
+  const rows = rollupQueueParts(state);
+  return (
+    <div className="card">
+      <div className="card-hd">
+        <span>待生产配件汇总</span>
+        <span className="muted">{rows.length ? `${rows.length} 种配件` : "暂无"}</span>
+      </div>
+      <div className="table-wrap">
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>配件</th>
+              <th className="num">排单合计</th>
+              <th className="num">还差合计</th>
+              <th className="num">可用库存</th>
+              <th>关联排单号</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.partId}>
+                <td>
+                  {row.sku ? `${row.sku} ` : ""}
+                  {row.name}
+                  <div className="muted">{row.spec || "—"}</div>
+                </td>
+                <td className="num">
+                  {row.qty}
+                  {row.unit}
+                </td>
+                <td className={row.short > 0 ? "num low" : "num"}>
+                  {row.short}
+                  {row.unit}
+                </td>
+                <td className="num">
+                  {row.avail}
+                  {row.unit}
+                </td>
+                <td>
+                  {row.links.length ? (
+                    <span className="links">
+                      {row.links.map((link) => (
+                        <Link key={`${row.partId}-${link.label}`} href={link.href}>
+                          {link.label}
+                        </Link>
+                      ))}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={5}>
+                  <div className="empty">目前没有待生产配件</div>
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function MachineHome() {
   const { state } = useStore();
   if (!state) return null;
   const counts = boardCounts(state);
   return (
     <div>
-      <PageHeader title={`${state.me.name}，你好`} desc="三楼的排单在待生产。确认后生成生产单，到待入库填写配件数量，全部入库后进入入库完成。" />
+      <PageHeader title={`${state.me.name}，你好`} desc="三楼的排单在待生产。先看配件汇总再确认；确认后到待入库填写数量，全部入库后进入入库完成。" />
       <div className="stats">
         {BOARDS.filter((item) => item.key !== "doing").map((item) => (
           <Link className="stat" href={item.href} key={item.key}>
@@ -33,6 +103,7 @@ export function MachineHome() {
           </Link>
         ))}
       </div>
+      <QueuePartsSummary />
     </div>
   );
 }
@@ -46,7 +117,8 @@ export function MachineQueue() {
   );
   return (
     <div>
-      <PageHeader title="待生产" desc={`${jobs.length} 张排单等一楼确认。确认后生成生产单，并进入待入库。`} />
+      <PageHeader title="待生产" desc={`${jobs.length} 张排单等一楼确认。上面先看配件汇总方便排产；确认后生成生产单，并进入待入库。`} />
+      <QueuePartsSummary />
       <FilterPanel
         idPrefix="queue"
         fields={[
@@ -82,15 +154,18 @@ export function MachineQueue() {
                   <th>配件</th>
                   <th className="num">排单数量</th>
                   <th className="num">还差</th>
+                  <th className="num">可用库存</th>
                 </tr>
               </thead>
               <tbody>
                 {job.parts.length === 0 ? (
                   <tr>
-                    <td colSpan={3}>这张排单没有关联配件</td>
+                    <td colSpan={4}>这张排单没有关联配件</td>
                   </tr>
                 ) : null}
-                {job.parts.map((part) => (
+                {job.parts.map((part) => {
+                  const avail = partAvailOf(state, part.partId);
+                  return (
                   <tr key={part.partId}>
                     <td>{part.name}</td>
                     <td className="num">
@@ -98,8 +173,13 @@ export function MachineQueue() {
                       {part.unit}
                     </td>
                     <td className={part.short > 0 ? "num low" : "num"}>{part.short > 0 ? `${part.short}${part.unit}` : "齐"}</td>
+                    <td className="num">
+                      {avail}
+                      {part.unit}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -145,18 +225,25 @@ export function MachinePartInbound() {
                     <tr>
                       <th>配件</th>
                       <th className="num">还差</th>
+                      <th className="num">可用库存</th>
                       <th className="num">本次入库</th>
                       <th></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {parts.map((part) => (
+                    {parts.map((part) => {
+                      const avail = partAvailOf(state, part.partId);
+                      return (
                       <tr key={part.id}>
                         <td>
                           {part.sku} {part.name}
                         </td>
                         <td className="num low">
                           {part.qty}
+                          {part.unit}
+                        </td>
+                        <td className="num">
+                          {avail}
                           {part.unit}
                         </td>
                         <td className="num">
@@ -188,7 +275,8 @@ export function MachinePartInbound() {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

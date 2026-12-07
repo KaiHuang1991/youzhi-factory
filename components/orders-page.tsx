@@ -10,8 +10,8 @@ import {
   money,
   orderAmount,
   orderFullyReady,
+  orderHasPendingShip,
   orderReadyLabel,
-  orderShippable,
   paidAmountOf,
   payBucket,
   payLabel,
@@ -22,6 +22,7 @@ import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@
 import { orderReadyToPack } from "@/lib/part-demand";
 import { FilterPanel, salesFilterFields, type FilterField } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
+import { PackBoardCard } from "./pack-board";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
 import type { PublicState, SalesOrder } from "@/lib/types";
@@ -33,6 +34,7 @@ const STAGE_OPTIONS = [
   { value: "ready_pack", label: "可包装" },
   { value: "producing", label: "生产中" },
   { value: "stock_ready", label: "全部备齐" },
+  { value: "awaiting_ship", label: "等待仓库发货" },
   { value: "ship", label: "待出库" },
   { value: "done", label: "已交付" },
 ];
@@ -47,7 +49,8 @@ function stageHit(order: SalesOrder, stage: string, state: PublicState) {
   if (stage === "ready_pack") return packReady(order, state);
   if (stage === "pending_schedule") return (order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule)) && !packReady(order, state);
   if (stage === "producing") return order.status === "in_production" || order.awaitingInbound;
-  if (stage === "stock_ready") return orderFullyReady(order);
+  if (stage === "awaiting_ship") return orderHasPendingShip(order.id, state.outbounds);
+  if (stage === "stock_ready") return orderFullyReady(order) && !orderHasPendingShip(order.id, state.outbounds);
   if (stage === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
   if (stage === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
   const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
@@ -55,9 +58,10 @@ function stageHit(order: SalesOrder, stage: string, state: PublicState) {
 }
 
 function statusCell(order: SalesOrder, state: PublicState) {
+  if (orderHasPendingShip(order.id, state.outbounds)) return <span className="mz-mid">等待仓库发货</span>;
   if (packReady(order, state)) return <span className="ready-mark">可包装</span>;
   if (order.status === "pending_schedule" || order.reschedule) return <span className="mz-bad">待排单</span>;
-  const ready = orderReadyLabel(order);
+  const ready = orderReadyLabel(order, state.outbounds);
   if (ready === "全部备齐") return <span className="ready-mark">全部备齐</span>;
   if (ready === "待入库") return <span className="mz-bad">待入库</span>;
   if (ready === "部分可出") return <span className="mz-mid">部分可出</span>;
@@ -86,7 +90,12 @@ export function OrdersPage() {
 
   return (
     <div>
-      <PageHeader title="销售单" desc="单号按 YZ + 日期 + 当日流水。交付数量不会超过订单需求。" extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null} />
+      <PageHeader
+        title="销售单"
+        desc="上方是待分配/可包装（含单款可先包装）；下方是全部销售单。单号按 YZ + 日期 + 当日流水。"
+        extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null}
+      />
+      <PackBoardCard />
       <FilterPanel
         idPrefix="orders"
         fields={fields}
@@ -116,7 +125,6 @@ export function OrdersPage() {
                 <th>收款状态</th>
                 <th>送货状态</th>
                 <th>制单人</th>
-                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -128,8 +136,8 @@ export function OrdersPage() {
                 const pay = payBucket(order);
                 const ship = shipBucket(order);
                 const canPack = packReady(order, state);
-                const stockReady = orderFullyReady(order);
-                const shipQty = orderShippable(order);
+                const pendingShip = orderHasPendingShip(order.id, state.outbounds);
+                const stockReady = orderFullyReady(order) && !pendingShip;
                 return (
                   <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} onClick={() => router.push(`/orders/${order.id}`)}>
                     <td className="strong">{order.orderNo}</td>
@@ -143,15 +151,12 @@ export function OrdersPage() {
                     <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{payLabel(order)}</td>
                     <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
                     <td>{order.creatorName}</td>
-                    <td>
-                      <Link href={`/orders/${order.id}`}>{canPack ? "去包装" : stockReady || shipQty > 0 ? "去出库" : "查看"}</Link>
-                    </td>
                   </tr>
                 );
               })}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={12}>
+                  <td colSpan={11}>
                     <div className="empty">没有符合条件的销售单</div>
                   </td>
                 </tr>

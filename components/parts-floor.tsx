@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { INBOUND_STATUS_LABEL, LEDGER_LABEL, can, fmtTime, seesPartQty } from "@/lib/format";
+import { INBOUND_STATUS_LABEL, LEDGER_LABEL, can, fmtTime, partAvailOf, seesPartQty } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -259,6 +259,7 @@ function PartInboundRecords() {
               <th>入库单</th>
               <th>配件</th>
               <th className="num">数量</th>
+              <th className="num">可用库存</th>
               <th>状态</th>
               <th>操作人</th>
               <th>时间</th>
@@ -272,6 +273,13 @@ function PartInboundRecords() {
               const editable = canIn && (ticket.status === "confirmed" || ticket.status === "partial") && ticket.lines.length === 1;
               const partGone = editable && !state.parts.some((part) => part.id === ticket.lines[0].itemId);
               const unread = unreadNos.has(ticket.ticketNo);
+              const stockText = ticket.lines
+                .map((line) => {
+                  const part = state.parts.find((item) => item.id === line.itemId);
+                  const avail = partAvailOf(state, line.itemId);
+                  return `${avail}${part?.unit || line.unit || ""}`;
+                })
+                .join("，");
               return (
                 <tr
                   key={ticket.id}
@@ -285,6 +293,7 @@ function PartInboundRecords() {
                   </td>
                   <td>{ticket.lines.map((line) => line.name).join("，")}</td>
                   <td className="num">{qty}</td>
+                  <td className="num">{stockText || "—"}</td>
                   <td>
                     <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
                   </td>
@@ -336,7 +345,7 @@ function PartInboundRecords() {
             })}
             {view.total === 0 ? (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <div className="empty">{filtering(values) ? "没有符合条件的入库单" : "还没有配件入库"}</div>
                 </td>
               </tr>
@@ -437,6 +446,17 @@ export function PartsInboundPage() {
               <label className="field">
                 <span>配件</span>
                 <PartSearch parts={state.parts} partId={chosen} onChange={setPartId} />
+              </label>
+              <label className="field">
+                <span>可用库存</span>
+                <input
+                  readOnly
+                  value={
+                    chosen
+                      ? `${partAvailOf(state, chosen)}${state.parts.find((item) => item.id === chosen)?.unit || ""}`
+                      : "先选择配件"
+                  }
+                />
               </label>
               <label className="field">
                 <span>数量</span>
@@ -540,6 +560,7 @@ export function PartsStockPage() {
                 <th>类型</th>
                 <th>配件</th>
                 <th className="num">数量</th>
+                <th className="num">可用库存</th>
                 <th>操作人</th>
                 <th>说明</th>
               </tr>
@@ -547,12 +568,17 @@ export function PartsStockPage() {
             <tbody>
               {moveView.slice.map((entry) => {
                 const part = state.parts.find((item) => item.id === entry.itemId);
+                const avail = partAvailOf(state, entry.itemId);
                 return (
                   <tr key={entry.id}>
                     <td>{fmtTime(entry.at)}</td>
                     <td>{LEDGER_LABEL[entry.type] || entry.type}</td>
                     <td>{part ? `${part.sku} ${part.name}${part.spec ? ` ${part.spec}` : ""}` : entry.itemId}</td>
                     <td className="num">{entry.deltaOnHand > 0 ? `+${entry.deltaOnHand}` : entry.deltaOnHand}</td>
+                    <td className="num">
+                      {avail}
+                      {part?.unit || ""}
+                    </td>
                     <td>{entry.actor}</td>
                     <td className="muted">{entry.note}</td>
                   </tr>
@@ -560,7 +586,7 @@ export function PartsStockPage() {
               })}
               {moveView.total === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty">{filtering(moveFilter) ? "没有符合条件的流水" : "还没有配件出入库"}</div>
                   </td>
                 </tr>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { can } from "@/lib/format";
 import type { Product } from "@/lib/types";
+import { uid } from "@/lib/uid";
 import { ListFoot, pageOf } from "./list-page";
 import { shrinkImage } from "./part-picker";
 import { useStore } from "./shell";
@@ -34,7 +35,7 @@ interface PendingPhotos {
 }
 
 function emptyVariant(color = ""): DraftVariant {
-  return { key: crypto.randomUUID(), color, weight: "0", packQty: "120", outerSize: "", stockLower: "0", salePrice: "0", initialOnHand: "0" };
+  return { key: uid(), color, weight: "0", packQty: "120", outerSize: "", stockLower: "0", salePrice: "0", initialOnHand: "0" };
 }
 
 function emptyPhotos(): PendingPhotos {

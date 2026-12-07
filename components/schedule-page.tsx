@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { can, fmtTime } from "@/lib/format";
-import { orderPartNeeds, partShortages, waitingPackOrders } from "@/lib/part-demand";
-import { orderPartsComplete, ordersReadyToAllocate, partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
+import { can, fmtTime, partAvailOf } from "@/lib/format";
+import { orderPartNeeds, partShortages } from "@/lib/part-demand";
+import { partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
 import type { Product } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -28,37 +28,31 @@ function issuedQty(order: { partIssues?: { partId: string; qty: number }[] }, pa
   return (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
 }
 
-function partAvailOf(state: { parts: { id: string; warehouseId: string }[]; stocks: { itemType: string; itemId: string; warehouseId: string; onHand: number; reserved: number }[] }, partId: string) {
-  const part = state.parts.find((item) => item.id === partId);
-  if (!part) return 0;
-  const row = state.stocks.find((item) => item.itemType === "part" && item.itemId === partId && item.warehouseId === part.warehouseId);
-  return row ? row.onHand - row.reserved : 0;
-}
-
 export function SchedulePage() {
   const { state, act, busy, notify } = useStore();
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
-  const [orderPage, setOrderPage] = useState(1);
   const [makeQty, setMakeQty] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   if (!state) return null;
   const role = state.me.activeRole;
   const stage = (values.stage || "") as ScheduleStage | "";
   const shortages = partShortages(state);
-  const suggested = shortages
-    .map((row) => ({
-      ...row,
-      suggest: Math.max(0, row.short - partAvailOf(state, row.partId) - partsStillWithFloor(state.schedules, state.inbounds, state.workOrders, row.partId)),
-    }))
-    .filter((row) => row.suggest > 0 || row.short > 0);
-  const orders = waitingPackOrders(state.orders).filter((order) => {
-    const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
-    return needs.some((line) => issuedQty(order, line.partId) < line.qty);
-  });
-  const readyIds = new Set(ordersReadyToAllocate(state).map((order) => order.id));
-  const orderView = pageOf(orders, orderPage);
+  // 一楼入库后库存已够的，不再出现在「还需一楼生产」；分配/包装改到销售单页
+  const floorNeed = shortages
+    .map((row) => {
+      const avail = partAvailOf(state, row.partId);
+      const onFloor = partsStillWithFloor(state.schedules, state.inbounds, state.workOrders, row.partId);
+      return {
+        ...row,
+        avail,
+        onFloor,
+        suggest: Math.max(0, row.short - avail - onFloor),
+      };
+    })
+    .filter((row) => row.suggest > 0);
+  const coveredByStock = shortages.length > 0 && floorNeed.length === 0;
   const saved = state.schedules
     .map((ticket) => {
       const current = scheduleStage(ticket, state.inbounds, state.workOrders);
@@ -70,7 +64,7 @@ export function SchedulePage() {
 
   function startEdit() {
     const next: Record<string, string> = {};
-    for (const row of suggested) next[row.partId] = String(row.suggest > 0 ? row.suggest : row.short);
+    for (const row of floorNeed) next[row.partId] = String(row.suggest);
     setMakeQty(next);
     setEditing(true);
   }
@@ -88,12 +82,19 @@ export function SchedulePage() {
     <div>
       <PageHeader
         title="排单"
-        desc="订单路径：看缺少 → 安排一楼（可改数量）→ 入库后分配 → 销售单上安排包装。备货路径：不绑订单的配件排单。"
-        extra={can(role, ["packaging"]) ? <Link className="btn" href="/schedule/new">备货排单</Link> : null}
+        desc="① 还需一楼生产的配件；分配与可包装在「销售单」页。下方是一楼配件进度。"
+        extra={
+          <span className="links">
+            <Link className="btn" href="/orders">
+              销售单·可包装
+            </Link>
+            {can(role, ["packaging"]) ? <Link className="btn" href="/schedule/new">备货排单</Link> : null}
+          </span>
+        }
       />
       <div className="card">
         <div className="card-hd">
-          <span>① 所有订单所需配件统计</span>
+          <span>① 还需一楼生产的配件</span>
           {can(role, ["packaging"]) ? (
             editing ? (
               <span className="links">
@@ -108,8 +109,8 @@ export function SchedulePage() {
               <button
                 className="btn btn-sm btn-primary"
                 type="button"
-                disabled={busy || suggested.length === 0}
-                title={suggested.length ? "可改数量后再交给一楼" : "目前没有缺少的配件"}
+                disabled={busy || floorNeed.length === 0}
+                title={floorNeed.length ? "可改数量后再交给一楼" : "库存已够或暂无缺口"}
                 onClick={startEdit}
               >
                 安排一楼生产
@@ -122,23 +123,33 @@ export function SchedulePage() {
             <thead>
               <tr>
                 <th>配件</th>
-                <th className="num">订单还缺</th>
-                {editing ? <th className="num">交给一楼</th> : null}
+                <th className="num">订单未分配</th>
+                <th className="num">可用库存</th>
+                <th className="num">一楼在制</th>
+                <th className="num">{editing ? "交给一楼" : "还需一楼"}</th>
               </tr>
             </thead>
             <tbody>
-              {(editing ? suggested : shortages).map((row) => (
+              {floorNeed.map((row) => (
                 <tr key={row.partId}>
                   <td>
                     {row.sku} {row.name}
                     <div className="muted">{row.spec || "—"}</div>
                   </td>
-                  <td className="num low">
+                  <td className="num">
                     {row.short}
                     {row.unit}
                   </td>
-                  {editing ? (
-                    <td className="num">
+                  <td className="num">
+                    {row.avail}
+                    {row.unit}
+                  </td>
+                  <td className="num">
+                    {row.onFloor}
+                    {row.unit}
+                  </td>
+                  <td className={editing ? "num" : "num low"}>
+                    {editing ? (
                       <input
                         className="qty-input"
                         style={{ width: 88, marginLeft: "auto" }}
@@ -146,82 +157,29 @@ export function SchedulePage() {
                         value={makeQty[row.partId] ?? ""}
                         onChange={(event) => setMakeQty((current) => ({ ...current, [row.partId]: event.target.value.replace(/[^\d]/g, "") }))}
                       />
-                    </td>
-                  ) : null}
+                    ) : (
+                      <>
+                        {row.suggest}
+                        {row.unit}
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
-              {(editing ? suggested : shortages).length === 0 ? (
+              {floorNeed.length === 0 ? (
                 <tr>
-                  <td colSpan={editing ? 3 : 2}>
-                    <div className="empty">目前没有缺少的配件</div>
+                  <td colSpan={5}>
+                    <div className="empty">
+                      {coveredByStock
+                        ? "一楼入库/现有库存已够。请到「销售单」页分配配件并安排包装。"
+                        : "目前没有需要一楼再生产的配件"}
+                    </div>
                   </td>
                 </tr>
               ) : null}
             </tbody>
           </table>
         </div>
-      </div>
-      <div className="card">
-        <div className="card-hd">
-          <span>② 待分配订单{readyIds.size > 0 ? ` · ${readyIds.size} 张可分配` : ""}</span>
-        </div>
-        <div className="table-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>单号</th>
-                <th>客户</th>
-                <th>日期</th>
-                <th>所需配件</th>
-                <th>已分配</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {orderView.slice.map((order) => {
-                const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
-                const complete = orderPartsComplete(order, state);
-                return (
-                  <tr key={order.id} className={complete ? "row-ready" : undefined}>
-                    <td className="strong">
-                      <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
-                      {complete ? <span className="ready-mark"> · 配件齐全可分配</span> : null}
-                    </td>
-                    <td>{order.customerName}</td>
-                    <td>{order.orderDate}</td>
-                    <td>{needs.length ? needs.map((line) => `${line.name} ${line.qty}${line.unit}`).join("，") : "没有配件"}</td>
-                    <td>
-                      {needs.length
-                        ? needs.map((line) => `${line.name} ${issuedQty(order, line.partId)}/${line.qty}${line.unit}`).join("，")
-                        : "—"}
-                    </td>
-                    <td>
-                      {can(role, ["packaging"]) ? (
-                        <button
-                          className="btn btn-sm btn-primary"
-                          type="button"
-                          disabled={busy || !complete}
-                          title={complete ? "订单所需配件已全部齐全，可一次分配" : "订单所需配件未全部齐全，还不能分配"}
-                          onClick={() => act("schedule.allocate", { orderId: order.id }, "已按订单所需分配配件")}
-                        >
-                          分配
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-              {orderView.total === 0 ? (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="empty">没有待分配的订单</div>
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-        <ListFoot total={orderView.total} page={orderView.current} pages={orderView.pages} onPage={setOrderPage} />
       </div>
       <FilterPanel
         idPrefix="schedule"
@@ -237,7 +195,7 @@ export function SchedulePage() {
         }}
       />
       <div className="card">
-        <div className="card-hd">③ 一楼配件进度</div>
+        <div className="card-hd">② 一楼配件进度</div>
         <div className="table-wrap">
           <table className="sheet">
             <thead>
@@ -553,6 +511,7 @@ function OrderScheduleDetail({ id }: { id: string }) {
                 <th>配件</th>
                 <th className="num">需求</th>
                 <th className="num">已分配</th>
+                <th className="num">可用库存</th>
               </tr>
             </thead>
             <tbody>
@@ -569,11 +528,15 @@ function OrderScheduleDetail({ id }: { id: string }) {
                     {issuedQty(order, line.partId)}
                     {line.unit}
                   </td>
+                  <td className="num">
+                    {partAvailOf(state, line.partId)}
+                    {line.unit}
+                  </td>
                 </tr>
               ))}
               {needs.length === 0 ? (
                 <tr>
-                  <td colSpan={3}>这张单没有配件</td>
+                  <td colSpan={4}>这张单没有配件</td>
                 </tr>
               ) : null}
             </tbody>
@@ -650,6 +613,7 @@ export function ScheduleDetail({ id }: { id: string }) {
                 <th>规格</th>
                 <th className="num">排单数量</th>
                 <th className="num">已入库</th>
+                <th className="num">可用库存</th>
                 <th>状态</th>
               </tr>
             </thead>
@@ -657,6 +621,7 @@ export function ScheduleDetail({ id }: { id: string }) {
               {ticket.lines.map((line) => {
                 const received = got[line.partId] || 0;
                 const finished = received >= line.qty;
+                const avail = partAvailOf(state, line.partId);
                 return (
                   <tr key={line.id}>
                     <td>
@@ -669,6 +634,10 @@ export function ScheduleDetail({ id }: { id: string }) {
                     </td>
                     <td className="num">
                       {received}
+                      {line.unit}
+                    </td>
+                    <td className="num">
+                      {avail}
                       {line.unit}
                     </td>
                     <td className={finished ? "mz-ok" : "mz-bad"}>{finished ? "已入库" : `还差 ${line.qty - received}${line.unit}`}</td>

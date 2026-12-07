@@ -255,7 +255,19 @@ export function PartsPage() {
               <label className="field wide">
                 <span>图片</span>
                 {state.parts.find((item) => item.id === draft.id)?.image ? (
-                  <img src={state.parts.find((item) => item.id === draft.id)?.image} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} />
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                    <img src={state.parts.find((item) => item.id === draft.id)?.image} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} />
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await act("part.image", { partId: draft.id, image: "" }, "配件图片已清除");
+                      }}
+                    >
+                      清除图片
+                    </button>
+                  </div>
                 ) : (
                   <span className="muted">还没有图片</span>
                 )}

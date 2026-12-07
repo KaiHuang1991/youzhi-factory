@@ -504,7 +504,7 @@ async function main() {
   });
   const jobId = res.result!.id;
   const jobLine = orderOf(res.state, jobId).lines[0].id;
-  await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId }), "库存不够");
+  await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId }), "没有单款产品的配件齐全");
   await fails(
     () => perform(pack.id, "packaging", "schedule.confirm", { orderId: jobId, lines: [{ lineId: jobLine, qtyFromStock: 0, qtyToProduce: 1 }] }),
     "分配齐",
