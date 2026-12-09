@@ -50,8 +50,8 @@ export function ColorDot({ color, bare }: { color: string; bare?: boolean }) {
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="modal-mask" onClick={onClose}>
-      <div className={wide ? "modal modal-wide" : "modal"} onClick={(event) => event.stopPropagation()}>
+    <div className="modal-mask">
+      <div className={wide ? "modal modal-wide" : "modal"}>
         <div className="modal-title">
           <span>{title}</span>
           <button type="button" onClick={onClose} aria-label="关闭">

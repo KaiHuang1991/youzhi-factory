@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { INBOUND_STATUS_LABEL, LEDGER_LABEL, can, fmtTime, partAvailOf, seesPartQty } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
+import { rowClick } from "@/lib/row-click";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { PartSearch } from "./part-picker";
@@ -285,7 +286,7 @@ function PartInboundRecords() {
                   key={ticket.id}
                   className={unread ? "click row-ready" : "click"}
                   title={unread ? "点击查看并清除提醒" : undefined}
-                  onClick={() => openTicket(ticket.ticketNo)}
+                  {...rowClick(() => openTicket(ticket.ticketNo))}
                 >
                   <td className="strong">
                     {ticket.ticketNo}

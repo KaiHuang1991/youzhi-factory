@@ -3,6 +3,7 @@ import { lineUncovered, openForOrderQty } from "./format";
 type NeedLine = {
   id: string;
   productId: string;
+  sku?: string;
   boxCount: number;
   packQty: number;
   deliveredQty: number;
@@ -14,13 +15,18 @@ type NeedOrder = {
   id: string;
   orderNo: string;
   customerName: string;
+  orderDate?: string;
   status: string;
   reschedule?: boolean;
   lines: NeedLine[];
   partIssues?: { partId: string; qty: number }[];
 };
 
-type NeedProduct = { id: string; bom?: { partId: string; qty: number }[] };
+type NeedProduct = { id: string; sku?: string; name?: string; source?: "make" | "buy"; bom?: { partId: string; qty: number }[] };
+
+export function isBuyProduct(product: Pick<NeedProduct, "source"> | undefined | null) {
+  return product?.source === "buy";
+}
 type NeedPart = { id: string; sku: string; name: string; spec: string; unit: string; warehouseId: string };
 type NeedStock = { itemType: string; itemId: string; warehouseId: string; onHand: number; reserved: number };
 type NeedWo = { orderId: string; status: string; lines: { orderLineId: string; qtyForOrder: number }[] };
@@ -47,7 +53,40 @@ function issuedQtyOf(order: Pick<NeedOrder, "partIssues">, partId: string) {
   return (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
 }
 
-/** 配件已全部分配，可以安排包装的订单 */
+/** 订单是否仍有自制成品未关联配件（外购不算；未关联不算可包装） */
+export function orderMissingBom(order: Pick<NeedOrder, "lines">, products: NeedProduct[]) {
+  return order.lines.some((line) => {
+    const product = products.find((item) => item.id === line.productId);
+    if (isBuyProduct(product)) return false;
+    return !(product?.bom || []).some((link) => link.qty > 0);
+  });
+}
+
+/** 待排单里仍有未关联配件成品的销售单（全部关联后不再出现） */
+export function ordersMissingBom<T extends NeedOrder>(orders: T[], products: NeedProduct[]) {
+  return waitingPackOrders(orders).filter((order) => orderMissingBom(order, products));
+}
+
+/** 订单中尚未关联配件的自制成品（去重；外购不列入） */
+export function unlinkedBomProducts(order: Pick<NeedOrder, "lines">, products: NeedProduct[]) {
+  const seen = new Set<string>();
+  const rows: { productId: string; sku: string; name: string }[] = [];
+  for (const line of order.lines) {
+    if (seen.has(line.productId)) continue;
+    seen.add(line.productId);
+    const product = products.find((item) => item.id === line.productId);
+    if (isBuyProduct(product)) continue;
+    if ((product?.bom || []).some((link) => link.qty > 0)) continue;
+    rows.push({
+      productId: line.productId,
+      sku: product?.sku || line.sku || "",
+      name: product?.name || "",
+    });
+  }
+  return rows;
+}
+
+/** 配件已全部分配（或全外购无需配件），可以安排包装的订单 */
 export function orderReadyToPack(
   order: NeedOrder,
   products: NeedProduct[],
@@ -56,7 +95,9 @@ export function orderReadyToPack(
 ) {
   if (order.status === "schedule_rejected") return false;
   if (order.status !== "pending_schedule" && !order.reschedule) return false;
+  if (orderMissingBom(order, products)) return false;
   const needs = orderPartNeeds(order, products, parts, workOrders);
+  // 无配件需求：全外购，或自制行暂无需求件数
   if (!needs.length) return true;
   return needs.every((line) => issuedQtyOf(order, line.partId) >= line.qty);
 }
@@ -153,10 +194,12 @@ export function rollupWaitingParts(input: {
   const ready: Record<string, boolean> = {};
   for (const order of waiting) {
     const mine = byOrder.get(order.id) || new Map<string, number>();
-    ready[order.id] = [...mine.entries()].every(([partId, qty]) => {
-      const row = list.find((item) => item.partId === partId);
-      return qty <= (row?.avail || 0);
-    });
+    ready[order.id] =
+      mine.size > 0 &&
+      [...mine.entries()].every(([partId, qty]) => {
+        const row = list.find((item) => item.partId === partId);
+        return qty <= (row?.avail || 0);
+      });
   }
   return { rows: list, ready };
 }

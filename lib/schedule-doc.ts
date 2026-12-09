@@ -1,4 +1,4 @@
-import { orderPartNeeds, waitingPackOrders } from "./part-demand";
+import { orderMissingBom, orderPartNeeds, orderReadyToPack, waitingPackOrders } from "./part-demand";
 import type { InboundTicket, Part, PartSchedule, Product, SalesOrder, StockRow, WorkOrder } from "./types";
 
 export type ScheduleStage = "pending" | "released" | "await_inbound" | "partial" | "done";
@@ -116,21 +116,27 @@ export function productsReadyToAllocate(
     ready.push({
       productId: line.productId,
       lineIds: group.map((item) => item.id),
-      label: product ? `${product.sku} ${product.name}` : line.sku,
+      label: product
+        ? product.sku && product.sku !== product.name
+          ? `${product.sku} ${product.name}`
+          : product.name || product.sku
+        : line.sku,
     });
   }
   return ready;
 }
 
-/** 某成品行按订单箱数所需配件是否已分配够（可先安排该款包装） */
+/** 某成品行按订单箱数所需配件是否已分配够（可先安排该款包装；未关联配件不算齐；外购无需配件） */
 export function linePartsIssuedForProduce(
   order: SalesOrder,
   line: SalesOrder["lines"][number],
   _produceBoxes: number,
   input: { products: Product[]; parts: Part[] },
 ) {
+  const product = input.products.find((item) => item.id === line.productId);
+  if (product?.source === "buy") return true;
   const bom = lineOrderBomNeed(line, input);
-  if (![...bom.values()].some((qty) => qty > 0)) return true;
+  if (![...bom.values()].some((qty) => qty > 0)) return false;
   for (const [partId, need] of bom) {
     if (issuedOf(order, partId) < need) return false;
   }
@@ -187,8 +193,13 @@ export function packagingOrdersBadge(input: {
   const ids = new Set(ordersReadyToAllocate(input).map((order) => order.id));
   for (const order of waitingPackOrders(input.orders)) {
     if (ids.has(order.id)) continue;
+    if (orderReadyToPack(order, input.products, input.parts, input.workOrders)) {
+      ids.add(order.id);
+      continue;
+    }
     const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
-    if (!needs.length || needs.every((line) => issuedOf(order, line.partId) >= line.qty)) ids.add(order.id);
+    if (needs.length > 0 && needs.every((line) => issuedOf(order, line.partId) >= line.qty)) ids.add(order.id);
+    else if (!needs.length && !orderMissingBom(order, input.products)) ids.add(order.id);
   }
   return ids.size;
 }

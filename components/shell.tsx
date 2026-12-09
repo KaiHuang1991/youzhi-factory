@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, ordersReadyForSales } from "@/lib/format";
+import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, unfinishedOrders } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
 import { partsInboundBadge, packagingOrdersBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
@@ -257,9 +257,9 @@ export function Shell({ children }: { children: ReactNode }) {
     : 0;
   const scheduleWaiting = state ? schedulePackagingBadge(state) : 0;
   const packOrdersWaiting = state ? packagingOrdersBadge(state) : 0;
-  const shipReadyCount = state ? ordersReadyForSales(state.orders, state.outbounds).length : 0;
-  // 销售单角标：销售看「可发货」；包装看「可分配/可包装」（配件已够）；缺一楼的计在排单
-  const ordersBadge = role === "sales" ? shipReadyCount : role === "packaging" ? packOrdersWaiting : role === "admin" ? shipReadyCount + packOrdersWaiting : 0;
+  const openOrderCount = state ? unfinishedOrders(state.orders).length : 0;
+  // 销售单角标：业务看「未完成订单」；包装看「可分配/可包装」；管理员两者合计
+  const ordersBadge = role === "sales" ? openOrderCount : role === "packaging" ? packOrdersWaiting : role === "admin" ? openOrderCount + packOrdersWaiting : 0;
 
   return (
     <Ctx.Provider value={value}>

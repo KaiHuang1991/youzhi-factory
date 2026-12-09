@@ -36,6 +36,37 @@ export function salesFilterFields(hints: { customers: string[]; products: string
   ];
 }
 
+export function productFilterFields(hints: {
+  names: string[];
+  categories: string[];
+  colors: string[];
+  warehouses: { value: string; label: string }[];
+}): FilterField[] {
+  return [
+    { type: "text", key: "sku", label: "货号", placeholder: "请输入货号或条码" },
+    { type: "text", key: "name", label: "名称", placeholder: "请选择或输入", options: hints.names },
+    {
+      type: "select",
+      key: "category",
+      label: "分类",
+      options: hints.categories.map((item) => ({ value: item, label: item })),
+    },
+    { type: "text", key: "color", label: "颜色", placeholder: "请选择或输入", options: hints.colors },
+    {
+      type: "select",
+      key: "tag",
+      label: "标签",
+      options: [
+        { value: "爆款", label: "爆款" },
+        { value: "新品", label: "新品" },
+        { value: "促销", label: "促销" },
+      ],
+    },
+    { type: "select", key: "warehouseId", label: "仓库", options: hints.warehouses },
+    { type: "text", key: "remark", label: "备注", placeholder: "请输入备注" },
+  ];
+}
+
 export function FilterPanel({
   fields,
   values,

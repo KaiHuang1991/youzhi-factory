@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { can, fmtTime, partAvailOf } from "@/lib/format";
-import { orderPartNeeds, partShortages } from "@/lib/part-demand";
+import { orderPartNeeds, ordersMissingBom, partShortages, unlinkedBomProducts } from "@/lib/part-demand";
+import { rowClick } from "@/lib/row-click";
 import { partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
 import type { Product } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
@@ -38,6 +39,10 @@ export function SchedulePage() {
   if (!state) return null;
   const role = state.me.activeRole;
   const stage = (values.stage || "") as ScheduleStage | "";
+  const missingBomOrders = ordersMissingBom(state.orders, state.products).map((order) => ({
+    order,
+    products: unlinkedBomProducts(order, state.products),
+  }));
   const shortages = partShortages(state);
   // 一楼入库后库存已够的，不再出现在「还需一楼生产」；分配/包装改到销售单页
   const floorNeed = shortages
@@ -82,7 +87,7 @@ export function SchedulePage() {
     <div>
       <PageHeader
         title="排单"
-        desc="① 还需一楼生产的配件；分配与可包装在「销售单」页。下方是一楼配件进度。"
+        desc="① 先关联未配配件的成品；② 还需一楼生产的配件；分配与可包装在「销售单」页。下方是一楼配件进度。"
         extra={
           <span className="links">
             <Link className="btn" href="/orders">
@@ -94,7 +99,50 @@ export function SchedulePage() {
       />
       <div className="card">
         <div className="card-hd">
-          <span>① 还需一楼生产的配件</span>
+          <span>① 含未关联配件产品的订单</span>
+          {missingBomOrders.length > 0 ? <span className="mz-bad">{missingBomOrders.length} 张待关联</span> : null}
+        </div>
+        <div className="table-wrap">
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>单号</th>
+                <th>客户</th>
+                <th>日期</th>
+                <th>未关联成品</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {missingBomOrders.map(({ order, products }) => (
+                <tr key={order.id}>
+                  <td className="strong">{order.orderNo}</td>
+                  <td>{order.customerName}</td>
+                  <td>{order.orderDate}</td>
+                  <td>
+                    {products.map((item) => productLabel({ sku: item.sku, name: item.name })).join("、") || "—"}
+                  </td>
+                  <td>
+                    <Link className="btn btn-sm btn-primary" href={`/orders/${order.id}#schedule`}>
+                      去关联
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+              {missingBomOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>
+                    <div className="empty">待排单自制成品都已关联配件（外购成品无需关联）</div>
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="card">
+        <div className="card-hd">
+          <span>② 还需一楼生产的配件</span>
           {can(role, ["packaging"]) ? (
             editing ? (
               <span className="links">
@@ -195,7 +243,7 @@ export function SchedulePage() {
         }}
       />
       <div className="card">
-        <div className="card-hd">② 一楼配件进度</div>
+        <div className="card-hd">③ 一楼配件进度</div>
         <div className="table-wrap">
           <table className="sheet">
             <thead>
@@ -210,7 +258,7 @@ export function SchedulePage() {
             </thead>
             <tbody>
               {view.slice.map((row) => (
-                <tr key={row.ticket.id} className="click" onClick={() => router.push(`/schedule/${row.ticket.id}`)}>
+                <tr key={row.ticket.id} className="click" {...rowClick(() => router.push(`/schedule/${row.ticket.id}`))}>
                   <td className="strong">{row.ticket.scheduleNo}</td>
                   <td>{row.ticket.scheduleDate}</td>
                   <td>{row.ticket.lines.map((line) => lineText(line.name, line.qty, line.unit, row.got[line.partId] || 0)).join("，") || "—"}</td>
@@ -235,6 +283,10 @@ export function SchedulePage() {
       </div>
     </div>
   );
+}
+
+function productLabel(product: { sku: string; name: string }) {
+  return product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name || product.sku;
 }
 
 function ProductSearch({
@@ -271,32 +323,40 @@ function ProductSearch({
 
   return (
     <div className="goods-pick" ref={rootRef}>
-      <input
-        value={open ? query : selected ? `${selected.sku} ${selected.name}` : ""}
-        placeholder="搜索货号或名称"
-        aria-label="搜索成品"
-        onFocus={() => {
-          setQuery("");
-          setOpen(true);
-        }}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setOpen(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-          if (event.key === "Enter" && matches[0]) {
-            event.preventDefault();
-            pick(matches[0]);
-          }
-        }}
-      />
+      <div className="goods-pick-row">
+        {selected ? (
+          selected.image ? <img className="goods-thumb" src={selected.image} alt="" /> : <span className="goods-thumb empty">无图</span>
+        ) : (
+          <span className="goods-thumb empty">主图</span>
+        )}
+        <input
+          value={open ? query : selected ? productLabel(selected) : ""}
+          placeholder="搜索货号或名称"
+          aria-label="搜索成品"
+          onFocus={() => {
+            setQuery("");
+            setOpen(true);
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Enter" && matches[0]) {
+              event.preventDefault();
+              pick(matches[0]);
+            }
+          }}
+        />
+      </div>
       {open ? (
         <div className="goods-menu">
           {matches.length === 0 ? <div className="muted">没有匹配的成品</div> : null}
           {matches.map((item) => (
             <button key={item.id} type="button" className={item.id === productId ? "on" : ""} onClick={() => pick(item)}>
-              <b>{item.sku}</b> {item.name}
+              {item.image ? <img className="goods-thumb" src={item.image} alt="" /> : <span className="goods-thumb empty">无图</span>}
+              <span className="goods-label">{productLabel(item)}</span>
             </button>
           ))}
         </div>

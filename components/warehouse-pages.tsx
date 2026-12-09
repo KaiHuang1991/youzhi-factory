@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { INBOUND_STATUS_LABEL, LEDGER_LABEL, ORDER_STATUS_LABEL, OUTBOUND_STATUS_LABEL, can, fmtTime, seesPartQty } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
-import type { InboundLine, LedgerEntry, Product, PublicState } from "@/lib/types";
+import { rowClick } from "@/lib/row-click";
+import type { InboundLine, LedgerEntry, PublicState } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
@@ -86,136 +88,109 @@ function fmtQty(qty: number) {
   return String(qty);
 }
 
-function blankPackLine(productId: string, variantId: string) {
-  return { key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, productId, variantId, qty: "" };
-}
-
-function productGoods(products: Product[]) {
-  return products.flatMap((product) =>
-    product.variants.map((variant) => ({
-      productId: product.id,
-      variantId: variant.id,
-      sku: product.sku,
-      name: product.name,
-      color: variant.color,
-    })),
-  );
-}
-
-function ProductSearch({
-  products,
-  productId,
-  variantId,
-  onPick,
-}: {
-  products: Product[];
-  productId: string;
-  variantId: string;
-  onPick: (productId: string, variantId: string) => void;
-}) {
-  const goods = productGoods(products);
-  const selected = goods.find((item) => item.productId === productId && item.variantId === variantId);
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const q = query.trim().toLowerCase();
-  const matches = goods.filter((item) => !q || `${item.sku} ${item.name} ${item.color}`.toLowerCase().includes(q)).slice(0, 12);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDoc(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open]);
-
-  return (
-    <div className="goods-pick" ref={rootRef}>
-      <input
-        value={open ? query : selected ? `${selected.sku} ${selected.name}` : ""}
-        placeholder="货号 / 名称 / 颜色"
-        aria-label="搜索商品"
-        onFocus={() => {
-          setQuery("");
-          setOpen(true);
-        }}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setOpen(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-          if (event.key === "Enter" && matches[0]) {
-            event.preventDefault();
-            onPick(matches[0].productId, matches[0].variantId);
-            setOpen(false);
-          }
-        }}
-      />
-      {open ? (
-        <div className="goods-menu">
-          {matches.length === 0 ? <div className="muted">没有匹配的商品</div> : null}
-          {matches.map((item) => (
-            <button
-              key={item.variantId}
-              type="button"
-              className={item.variantId === variantId ? "on" : ""}
-              onClick={() => {
-                onPick(item.productId, item.variantId);
-                setOpen(false);
-              }}
-            >
-              <b>{item.sku}</b> {item.name}
-              <span>{item.color}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function InboundList() {
-  const { state, act, busy, notify } = useStore();
-  const [lines, setLines] = useState<ReturnType<typeof blankPackLine>[]>([]);
+  const { state } = useStore();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(1);
-  useEffect(() => {
-    if (!state?.products.length || lines.length > 0) return;
-    const product = state.products[0];
-    setLines([blankPackLine(product.id, product.variants[0]?.id || "")]);
-  }, [state, lines.length]);
+  const [openPage, setOpenPage] = useState(1);
+  const [donePage, setDonePage] = useState(1);
   if (!state) return null;
   const role = state.me.activeRole;
   const canPack = can(role, ["warehouse"]);
   const packagingView = can(role, ["packaging"]) && !can(role, ["warehouse"]);
   const visible = seesPartQty(role) ? state.inbounds : state.inbounds.filter((ticket) => ticket.source !== "part");
-  const rows = [...visible]
+  const matched = [...visible]
     .filter((ticket) => {
       if (packagingView && ticket.source === "part") return false;
       if (packagingView && !ticket.orderId && ticket.source !== "pack") return false;
       if (!textHit(ticket.ticketNo, queryOf(values, "ticketNo"))) return false;
       if (!textHit(ticket.orderNo || "", queryOf(values, "orderNo"))) return false;
-      if (values.status && ticket.status !== values.status) return false;
-      if (!dateHit(ticket.createdAt, values.from || "", values.to || "")) return false;
+      const salesName = ticket.orderId
+        ? state.orders.find((item) => item.id === ticket.orderId)?.creatorName || ""
+        : "";
+      if (!textHit(salesName, queryOf(values, "sales"))) return false;
+      if (!dateHit(ticket.confirmedAt || ticket.createdAt, values.from || "", values.to || "")) return false;
       const product = queryOf(values, "product");
       if (product && !ticket.lines.some((line) => `${line.name} ${line.spec}`.toLowerCase().includes(product))) return false;
       const color = queryOf(values, "color");
       if (color && !ticket.lines.some((line) => line.spec.toLowerCase().includes(color))) return false;
       return true;
     })
-    .sort((a, b) => {
-      if (a.status === "pending" && b.status !== "pending") return -1;
-      if (b.status === "pending" && a.status !== "pending") return 1;
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-  const view = pageOf(rows, page);
-  const pendingCount = rows.filter((ticket) => ticket.status === "pending").length;
-  const productOf = (id: string) => state.products.find((item) => item.id === id);
+    .sort((a, b) => (b.confirmedAt || b.createdAt).localeCompare(a.confirmedAt || a.createdAt));
+  const openRows = matched.filter((ticket) => ticket.status === "pending");
+  const doneRows = matched.filter((ticket) => ticket.status !== "pending");
+  const openView = pageOf(openRows, openPage);
+  const doneView = pageOf(doneRows, donePage);
+  const salesOf = (orderId?: string) =>
+    orderId ? state.orders.find((item) => item.id === orderId)?.creatorName || "—" : "—";
 
-  function setLine(key: string, patch: Partial<(typeof lines)[number]>) {
-    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  function InboundTable({
+    rows,
+    emptyText,
+    showPendingAction,
+  }: {
+    rows: typeof matched;
+    emptyText: string;
+    showPendingAction: boolean;
+  }) {
+    return (
+      <div className="table-wrap">
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>入库单</th>
+              <th>关联订单</th>
+              <th>业务员</th>
+              <th>来源</th>
+              <th>产品</th>
+              <th className="num">数量</th>
+              <th>状态</th>
+              <th>操作人</th>
+              <th>时间</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((ticket) => (
+              <tr key={ticket.id}>
+                <td className="strong">{ticket.ticketNo}</td>
+                <td>
+                  {ticket.orderId ? (
+                    <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo || ticket.orderId}</Link>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td>{salesOf(ticket.orderId)}</td>
+                <td>{ticket.source === "part" ? "配件" : ticket.source === "pack" ? "三楼包装" : "生产完工"}</td>
+                <td>
+                  {ticket.lines
+                    .map((line) => `${line.name} ${line.spec}（本单 ${line.forOrderQty} / 超额 ${line.excessQty}）`)
+                    .join("；") || "—"}
+                </td>
+                <td className="num">{ticketQty(ticket.lines)}</td>
+                <td>
+                  <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
+                </td>
+                <td>{ticket.status === "pending" ? "待仓管确认" : ticket.confirmedBy || ticket.createdBy}</td>
+                <td>{fmtTime(ticket.confirmedAt || ticket.createdAt)}</td>
+                <td>
+                  <Link href={`/warehouse/inbound/${ticket.id}`}>
+                    {showPendingAction && canPack && ticket.status === "pending" ? "去确认" : "查看"}
+                  </Link>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={10}>
+                  <div className="empty">{emptyText}</div>
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    );
   }
 
   return (
@@ -224,182 +199,56 @@ export function InboundList() {
         title={packagingView ? "包装入库" : "待入库"}
         desc={
           packagingView
-            ? "三楼安排包装后，这里列出待入库产品和关联订单。二楼仓库确认后数量进入本单可出货池或公共库存。"
-            : "三楼安排包装后生成待入库单。确认后本单份额进入可出货池，超额进入公共库存。也可直接开一张无订单的包装入库。"
+            ? "上方待确认入库；下方已入库/已拒收。入库单由排单按订单生成，仓库只负责确认。"
+            : "上方待确认入库；下方已入库/部分入库/已拒收。入库单由三楼排单按订单安排生成，仓库不能自行开单。"
         }
-        extra={pendingCount ? <b>待入库 {pendingCount}</b> : null}
+        extra={openView.total ? <b>待确认 {openView.total}</b> : null}
       />
-      {canPack && state.products.length > 0 ? (
-        <div className="card">
-          <div className="card-hd">新建入库单</div>
-          <div className="table-wrap menu-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>产品</th>
-                  <th>颜色</th>
-                  <th className="num">数量(箱)</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => {
-                  const product = productOf(line.productId) || state.products[0];
-                  return (
-                    <tr key={line.key}>
-                      <td>
-                        <ProductSearch
-                          products={state.products}
-                          productId={product.id}
-                          variantId={line.variantId}
-                          onPick={(productId, variantId) => setLine(line.key, { productId, variantId })}
-                        />
-                      </td>
-                      <td>
-                        <select value={line.variantId} onChange={(event) => setLine(line.key, { variantId: event.target.value })}>
-                          {product.variants.map((variant) => (
-                            <option key={variant.id} value={variant.id}>
-                              {variant.color}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="num">
-                        <input
-                          className="qty-input"
-                          inputMode="numeric"
-                          placeholder="数量"
-                          value={line.qty}
-                          onChange={(event) => setLine(line.key, { qty: event.target.value.replace(/[^\d]/g, "") })}
-                        />
-                      </td>
-                      <td>
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={() => setLines((current) => (current.length === 1 ? current : current.filter((item) => item.key !== line.key)))}
-                        >
-                          去掉
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="card-bd action-bar">
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                const product = state.products[0];
-                setLines((current) => [...current, blankPackLine(product.id, product.variants[0]?.id || "")]);
-              }}
-            >
-              添加产品
-            </button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                const payload = lines
-                  .filter((line) => line.variantId && line.qty)
-                  .map((line) => ({ variantId: line.variantId, qty: Number(line.qty) }));
-                if (payload.length === 0) return notify("请填写入库数量");
-                const done = await act("inbound.pack", { lines: payload }, "入库单已生成");
-                if (done.ok) {
-                  const product = state.products[0];
-                  setLines([blankPackLine(product.id, product.variants[0]?.id || "")]);
-                }
-              }}
-            >
-              生成入库单
-            </button>
-          </div>
-        </div>
-      ) : null}
       <FilterPanel
         idPrefix="pack-in"
         fields={[
           { type: "text", key: "ticketNo", label: "入库单", placeholder: "请输入入库单号" },
           { type: "text", key: "orderNo", label: "销售单", placeholder: "请输入销售单号" },
+          {
+            type: "text",
+            key: "sales",
+            label: "业务员",
+            placeholder: "请选择或输入",
+            options: unique(state.orders.map((order) => order.creatorName).filter(Boolean)),
+          },
           { type: "text", key: "product", label: "产品", placeholder: "请选择或输入", options: unique(state.products.map((product) => `${product.sku} ${product.name}`)) },
           { type: "text", key: "color", label: "颜色", placeholder: "请选择或输入", options: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))) },
-          { type: "select", key: "status", label: "状态", options: Object.entries(INBOUND_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-          { type: "dates", from: "from", to: "to", label: "入库日期" },
+          { type: "dates", from: "from", to: "to", label: "日期" },
         ]}
         values={values}
         onChange={(key, value) => {
           setValues((current) => ({ ...current, [key]: value }));
-          setPage(1);
+          setOpenPage(1);
+          setDonePage(1);
         }}
         onClear={() => {
           setValues({});
-          setPage(1);
+          setOpenPage(1);
+          setDonePage(1);
         }}
       />
       <div className="card">
-        <div className="card-hd">{packagingView ? "待入库产品" : "入库单"}</div>
-        <div className="table-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>入库单</th>
-                <th>关联订单</th>
-                <th>来源</th>
-                <th>产品</th>
-                <th className="num">数量</th>
-                <th>状态</th>
-                <th>操作人</th>
-                <th>时间</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.slice.map((ticket) => (
-                <tr key={ticket.id}>
-                  <td className="strong">{ticket.ticketNo}</td>
-                  <td>
-                    {ticket.orderId ? (
-                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo || ticket.orderId}</Link>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td>{ticket.source === "part" ? "配件" : ticket.source === "pack" ? "三楼包装" : "生产完工"}</td>
-                  <td>
-                    {ticket.lines
-                      .map((line) => `${line.name} ${line.spec}（本单 ${line.forOrderQty} / 超额 ${line.excessQty}）`)
-                      .join("；") || "—"}
-                  </td>
-                  <td className="num">{ticketQty(ticket.lines)}</td>
-                  <td>
-                    <Tag value={ticket.status} label={INBOUND_STATUS_LABEL[ticket.status]} />
-                  </td>
-                  <td>{ticket.status === "pending" ? "待仓管确认" : ticket.confirmedBy || ticket.createdBy}</td>
-                  <td>{fmtTime(ticket.confirmedAt || ticket.createdAt)}</td>
-                  <td>
-                    {canPack ? (
-                      <Link href={`/warehouse/inbound/${ticket.id}`}>{ticket.status === "pending" ? "去确认" : "查看"}</Link>
-                    ) : (
-                      <Link href={`/warehouse/inbound/${ticket.id}`}>查看</Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {view.total === 0 ? (
-                <tr>
-                  <td colSpan={9}>
-                    <div className="empty">{filtering(values) ? "没有符合条件的入库单" : packagingView ? "还没有待入库的包装" : "还没有入库单"}</div>
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-        <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
+        <div className="card-hd">待确认入库 · {openView.total}</div>
+        <InboundTable
+          rows={openView.slice}
+          showPendingAction
+          emptyText={filtering(values) ? "没有符合条件的待确认入库" : packagingView ? "还没有待确认的包装入库" : "当前没有待确认入库"}
+        />
+        <ListFoot total={openView.total} page={openView.current} pages={openView.pages} onPage={setOpenPage} />
+      </div>
+      <div className="card">
+        <div className="card-hd">已入库记录 · {doneView.total}</div>
+        <InboundTable
+          rows={doneView.slice}
+          showPendingAction={false}
+          emptyText={filtering(values) ? "没有符合条件的已入库记录" : "还没有已入库记录"}
+        />
+        <ListFoot total={doneView.total} page={doneView.current} pages={doneView.pages} onPage={setDonePage} />
       </div>
     </div>
   );
@@ -408,7 +257,9 @@ export function InboundList() {
 export function InboundDetail({ id }: { id: string }) {
   const { state, act, busy, notify } = useStore();
   const ticket = state?.inbounds.find((item) => item.id === id);
-  const [vals, setVals] = useState<Record<string, { forOrder: number; excess: number; warehouseId: string }>>({});
+  const [vals, setVals] = useState<
+    Record<string, { expectFor: number; expectEx: number; forOrder: number; excess: number; warehouseId: string }>
+  >({});
   const [loaded, setLoaded] = useState("");
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
@@ -418,20 +269,57 @@ export function InboundDetail({ id }: { id: string }) {
     const next: typeof vals = {};
     for (const line of ticket.lines) {
       next[line.id] = {
+        expectFor: line.forOrderQty,
+        expectEx: line.excessQty,
         forOrder: line.actualForOrder ?? line.forOrderQty,
         excess: line.actualExcess ?? line.excessQty,
         warehouseId: line.warehouseId,
       };
     }
     setVals(next);
+    setReason(ticket.reason || "");
     setLoaded(ticket.id);
   }, [ticket, loaded]);
 
+  useEffect(() => {
+    setLoaded("");
+  }, [id]);
+
   if (!state) return null;
   if (!ticket) return <PageHeader title="没有这张入库单" />;
-  const editable = ticket.status === "pending" && can(state.me.activeRole, ["warehouse"]);
+  const role = state.me.activeRole;
+  const pending = ticket.status === "pending";
+  const done = ticket.status === "confirmed" || ticket.status === "partial";
+  const canWarehouse = can(role, ["warehouse"]);
+  const canPackEdit = can(role, ["packaging"]) && pending && ticket.source !== "part";
+  const editable = (canWarehouse && (pending || done)) || canPackEdit;
   const packTicket = ticket.source === "pack";
   const whOf = (line: InboundLine) => state.warehouses.filter((item) => item.kind === (line.itemType === "part" ? "parts" : "finished"));
+  const salesName = ticket.orderId
+    ? state.orders.find((item) => item.id === ticket.orderId)?.creatorName || "—"
+    : "—";
+
+  function linePayload(mode: "update" | "confirm") {
+    return ticket!.lines.map((line) => {
+      const value = vals[line.id];
+      if (pending && mode === "update") {
+        return {
+          lineId: line.id,
+          forOrderQty: value?.expectFor ?? line.forOrderQty,
+          excessQty: value?.expectEx ?? line.excessQty,
+          warehouseId: value?.warehouseId || line.warehouseId,
+        };
+      }
+      return {
+        lineId: line.id,
+        actualForOrder: value?.forOrder ?? line.actualForOrder ?? line.forOrderQty,
+        actualExcess: value?.excess ?? line.actualExcess ?? line.excessQty,
+        warehouseId: value?.warehouseId || line.warehouseId,
+        forOrderQty: value?.expectFor ?? line.forOrderQty,
+        excessQty: value?.expectEx ?? line.excessQty,
+      };
+    });
+  }
 
   return (
     <div>
@@ -439,7 +327,7 @@ export function InboundDetail({ id }: { id: string }) {
         title={ticket.ticketNo}
         desc={
           ticket.orderNo
-            ? `销售单 ${ticket.orderNo}`
+            ? `销售单 ${ticket.orderNo} · 业务员 ${salesName}`
             : packTicket
               ? `${ticket.createdBy} 于 ${fmtTime(ticket.createdAt)} 开单`
               : "配件入库"
@@ -456,12 +344,16 @@ export function InboundDetail({ id }: { id: string }) {
         }
       />
       <div className="hint">
-        {packTicket
-          ? "仓库填写实收箱数后确认入库。本单份额进入可出货池，超额进入公共库存；实收少于应收时请填写原因。"
-          : "本单份额只进入这张销售单的可出货池，不进公共库存。超额确认后才能被以后的订单占用。实收可以少于报完工，但要写原因。"}
+        {pending
+          ? packTicket
+            ? "可先改应收数量并保存；确认入库时填写实收。实收少于应收时请填写原因。"
+            : "可先改应收数量并保存；确认入库后数量进入本单可出货池或公共库存。"
+          : done
+            ? "已确认仍可改实收数量（会冲回原入账再按新数量入账）。若本单池已出库，需先改出库单。"
+            : "已拒收的入库单不能再改。"}
       </div>
       <div className="card">
-        <div className="card-hd">{packTicket ? "入库产品" : null}</div>
+        <div className="card-hd">{packTicket ? "入库产品" : "入库明细"}</div>
         <div className="table-wrap">
           <table>
             <thead>
@@ -477,15 +369,51 @@ export function InboundDetail({ id }: { id: string }) {
             </thead>
             <tbody>
               {ticket.lines.map((line) => {
-                const value = vals[line.id] || { forOrder: line.forOrderQty, excess: line.excessQty, warehouseId: line.warehouseId };
+                const value = vals[line.id] || {
+                  expectFor: line.forOrderQty,
+                  expectEx: line.excessQty,
+                  forOrder: line.actualForOrder ?? line.forOrderQty,
+                  excess: line.actualExcess ?? line.excessQty,
+                  warehouseId: line.warehouseId,
+                };
                 return (
                   <tr key={line.id}>
                     <td>{line.name}</td>
                     <td>{line.spec || "—"}</td>
-                    <td className="num">{line.forOrderQty}</td>
-                    <td className="num">{line.excessQty}</td>
                     <td className="num">
-                      {editable ? (
+                      {editable && pending ? (
+                        <input
+                          className="qty-input"
+                          style={{ width: 80, marginLeft: "auto" }}
+                          type="number"
+                          min={0}
+                          value={value.expectFor}
+                          onChange={(event) =>
+                            setVals({ ...vals, [line.id]: { ...value, expectFor: Number(event.target.value) } })
+                          }
+                        />
+                      ) : (
+                        line.forOrderQty
+                      )}
+                    </td>
+                    <td className="num">
+                      {editable && pending ? (
+                        <input
+                          className="qty-input"
+                          style={{ width: 80, marginLeft: "auto" }}
+                          type="number"
+                          min={0}
+                          value={value.expectEx}
+                          onChange={(event) =>
+                            setVals({ ...vals, [line.id]: { ...value, expectEx: Number(event.target.value) } })
+                          }
+                        />
+                      ) : (
+                        line.excessQty
+                      )}
+                    </td>
+                    <td className="num">
+                      {editable && (pending || done) && canWarehouse ? (
                         <input
                           className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
@@ -496,11 +424,11 @@ export function InboundDetail({ id }: { id: string }) {
                           onChange={(event) => setVals({ ...vals, [line.id]: { ...value, forOrder: Number(event.target.value) } })}
                         />
                       ) : (
-                        line.actualForOrder ?? "—"
+                        line.actualForOrder ?? (pending ? "—" : "—")
                       )}
                     </td>
                     <td className="num">
-                      {editable ? (
+                      {editable && (pending || done) && canWarehouse ? (
                         <input
                           className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
@@ -536,33 +464,56 @@ export function InboundDetail({ id }: { id: string }) {
         {editable ? (
           <div className="card-bd">
             <label className="field">
-              <span>短收原因（实收少于应收时必填）</span>
+              <span>{pending ? "短收原因（确认时实收少于应收必填）" : "修改说明（实收少于应收时必填）"}</span>
               <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />
             </label>
             <div className="action-bar" style={{ marginTop: 12 }}>
-              <button className="btn btn-danger" type="button" onClick={() => setRejecting(true)}>
-                整单拒收
-              </button>
+              {pending && canWarehouse ? (
+                <button className="btn btn-danger" type="button" onClick={() => setRejecting(true)}>
+                  整单拒收
+                </button>
+              ) : null}
               <button
-                className="btn btn-primary"
+                className="btn"
                 type="button"
                 disabled={busy}
-                data-testid="confirm-inbound"
                 onClick={async () => {
-                  const lines = ticket.lines.map((line) => ({
-                    lineId: line.id,
-                    actualForOrder: vals[line.id]?.forOrder ?? line.forOrderQty,
-                    actualExcess: vals[line.id]?.excess ?? line.excessQty,
-                    warehouseId: vals[line.id]?.warehouseId || line.warehouseId,
-                  }));
+                  const lines = linePayload("update");
+                  if (pending) {
+                    await act("inbound.update", { id: ticket.id, lines, reason }, "入库单已保存");
+                    setLoaded("");
+                    return;
+                  }
                   if (lines.some((line) => !Number.isInteger(line.actualForOrder) || !Number.isInteger(line.actualExcess))) {
                     return notify("实收须为整数");
                   }
-                  await act("inbound.confirm", { id: ticket.id, lines, reason }, "入库已确认");
+                  await act("inbound.update", { id: ticket.id, lines, reason }, "入库单已修改");
+                  setLoaded("");
                 }}
               >
-                确认入库
+                保存修改
               </button>
+              {pending && canWarehouse ? (
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={busy}
+                  data-testid="confirm-inbound"
+                  onClick={async () => {
+                    const expectLines = linePayload("update");
+                    const saved = await act("inbound.update", { id: ticket.id, lines: expectLines, reason });
+                    if (!saved.ok) return;
+                    const lines = linePayload("confirm");
+                    if (lines.some((line) => !Number.isInteger(line.actualForOrder) || !Number.isInteger(line.actualExcess))) {
+                      return notify("实收须为整数");
+                    }
+                    await act("inbound.confirm", { id: ticket.id, lines, reason }, "入库已确认");
+                    setLoaded("");
+                  }}
+                >
+                  确认入库
+                </button>
+              ) : null}
             </div>
           </div>
         ) : (
@@ -591,8 +542,8 @@ export function InboundDetail({ id }: { id: string }) {
 }
 
 export function OutboundPage() {
-  const { state, act, busy } = useStore();
-  const [rejectId, setRejectId] = useState<string | null>(null);
+  const { state } = useStore();
+  const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
   const [requestPage, setRequestPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
@@ -602,6 +553,7 @@ export function OutboundPage() {
     const order = data.orders.find((item) => item.id === ticket.orderId);
     if (!textHit(ticket.ticketNo, queryOf(values, "ticketNo"))) return false;
     if (!textHit(ticket.orderNo, queryOf(values, "orderNo"))) return false;
+    if (!textHit(order?.creatorName || ticket.requestedByName || "", queryOf(values, "sales"))) return false;
     if (!textHit(ticket.customerName, queryOf(values, "customer"))) return false;
     if (!textHit(order?.contact, queryOf(values, "phone"))) return false;
     if (!textHit(ticket.address || order?.address, queryOf(values, "address"))) return false;
@@ -624,6 +576,13 @@ export function OutboundPage() {
         fields={[
           { type: "text", key: "ticketNo", label: "出库单", placeholder: "请输入出库单号" },
           { type: "text", key: "orderNo", label: "销售单", placeholder: "请输入销售单号" },
+          {
+            type: "text",
+            key: "sales",
+            label: "业务员",
+            placeholder: "请选择或输入",
+            options: unique(state.orders.map((order) => order.creatorName).filter(Boolean)),
+          },
           { type: "text", key: "customer", label: "客户", placeholder: "请输入客户名或电话", options: unique(state.orders.map((order) => order.customerName)) },
           { type: "text", key: "phone", label: "电话号码", placeholder: "请输入电话" },
           { type: "select", key: "status", label: "送货状态", options: Object.entries(OUTBOUND_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
@@ -660,27 +619,23 @@ export function OutboundPage() {
               {requestView.slice.map((ticket) => {
                 const order = state.orders.find((item) => item.id === ticket.orderId);
                 return (
-                  <tr key={ticket.id}>
+                  <tr key={ticket.id} className="click" {...rowClick(() => router.push(`/warehouse/outbound/${ticket.id}`))}>
                     <td className="strong">{ticket.ticketNo}</td>
                     <td>
-                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
+                      <Link href={`/orders/${ticket.orderId}`} onClick={(event) => event.stopPropagation()}>
+                        {ticket.orderNo}
+                      </Link>
                     </td>
                     <td>{order?.creatorName || ticket.requestedByName}</td>
                     <td>{ticket.customerName}</td>
                     <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
-                    <td className="links">
+                    <td className="links" onClick={(event) => event.stopPropagation()}>
+                      <Link href={`/warehouse/outbound/${ticket.id}`}>编辑</Link>
                       {canConfirm ? (
-                        <>
-                          <button className="btn btn-sm btn-danger" type="button" onClick={() => setRejectId(ticket.id)}>
-                            驳回
-                          </button>
-                          <button className="btn btn-sm btn-primary" type="button" disabled={busy} onClick={() => act("outbound.confirm", { id: ticket.id }, "已确认出库")}>
-                            确认出库
-                          </button>
-                        </>
-                      ) : (
-                        <Link href={`/orders/${ticket.orderId}`}>查看</Link>
-                      )}
+                        <Link className="btn btn-sm btn-primary" href={`/orders/${ticket.orderId}#ship`}>
+                          去出库
+                        </Link>
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -710,16 +665,19 @@ export function OutboundPage() {
                 <th className="num">箱数</th>
                 <th>确认人</th>
                 <th>时间</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {historyView.slice.map((ticket) => {
                 const order = state.orders.find((item) => item.id === ticket.orderId);
                 return (
-                  <tr key={ticket.id}>
+                  <tr key={ticket.id} className="click" {...rowClick(() => router.push(`/warehouse/outbound/${ticket.id}`))}>
                     <td>{ticket.ticketNo}</td>
                     <td>
-                      <Link href={`/orders/${ticket.orderId}`}>{ticket.orderNo}</Link>
+                      <Link href={`/orders/${ticket.orderId}`} onClick={(event) => event.stopPropagation()}>
+                        {ticket.orderNo}
+                      </Link>
                     </td>
                     <td>{order?.creatorName || ticket.requestedByName}</td>
                     <td>
@@ -728,12 +686,17 @@ export function OutboundPage() {
                     <td className="num">{ticket.lines.reduce((sum, line) => sum + line.qty, 0)}</td>
                     <td>{ticket.confirmedByName || "—"}</td>
                     <td>{fmtTime(ticket.confirmedAt || ticket.requestedAt)}</td>
+                    <td>
+                      <Link href={`/warehouse/outbound/${ticket.id}`} onClick={(event) => event.stopPropagation()}>
+                        {ticket.status === "shipped" ? "编辑" : "查看"}
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}
               {historyView.total === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={8}>
                     <div className="empty">{missed ? "没有匹配的单号" : "还没有出库记录"}</div>
                   </td>
                 </tr>
@@ -743,19 +706,6 @@ export function OutboundPage() {
         </div>
         <ListFoot total={historyView.total} page={historyView.current} pages={historyView.pages} onPage={setHistoryPage} />
       </div>
-      {rejectId ? (
-        <ReasonDialog
-          title="驳回发货申请"
-          label="原因"
-          confirmText="驳回"
-          danger
-          onClose={() => setRejectId(null)}
-          onConfirm={async (reason) => {
-            const done = await act("outbound.reject", { id: rejectId, reason }, "已驳回");
-            if (done.ok) setRejectId(null);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
@@ -1204,30 +1154,76 @@ export function ReservationsPage() {
 }
 
 export function OutboundDetail({ id }: { id: string }) {
-  const { state } = useStore();
+  const { state, act, busy, notify } = useStore();
+  const [qtys, setQtys] = useState<Record<string, string>>({});
+  const [address, setAddress] = useState("");
+  const [note, setNote] = useState("");
+  const [loaded, setLoaded] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+
+  const ticket = state?.outbounds.find((item) => item.id === id);
+
+  useEffect(() => {
+    setLoaded("");
+  }, [id]);
+
+  useEffect(() => {
+    if (!ticket || loaded === ticket.id) return;
+    const next: Record<string, string> = {};
+    for (const line of ticket.lines) next[line.id] = String(line.qty);
+    setQtys(next);
+    setAddress(ticket.address || "");
+    setNote(ticket.note || "");
+    setLoaded(ticket.id);
+  }, [ticket, loaded]);
+
   if (!state) return null;
-  const ticket = state.outbounds.find((item) => item.id === id);
   if (!ticket) return <PageHeader title="没有这张出库单" />;
-  const boxes = ticket.lines.reduce((sum, line) => sum + line.qty, 0);
+  const order = state.orders.find((item) => item.id === ticket.orderId);
+  const salesName = order?.creatorName || ticket.requestedByName || "—";
+  const role = state.me.activeRole;
+  const requested = ticket.status === "requested";
+  const shipped = ticket.status === "shipped";
+  const canEditRequested =
+    requested &&
+    (can(role, ["warehouse"]) || (can(role, ["sales"]) && order?.creatorId === state.me.id));
+  const canEditShipped = shipped && can(role, ["warehouse"]);
+  const editable = canEditRequested || canEditShipped;
+  const boxes = ticket.lines.reduce((sum, line) => sum + (editable ? Number(qtys[line.id] || 0) : line.qty), 0);
+
   return (
     <div>
       <PageHeader
         title={ticket.ticketNo}
-        desc={`${ticket.customerName} · 销售单 ${ticket.orderNo}`}
+        desc={`${ticket.customerName} · 销售单 ${ticket.orderNo} · 业务员 ${salesName}`}
         extra={
           <>
             <Tag value={ticket.status} label={OUTBOUND_STATUS_LABEL[ticket.status]} />
             <Link className="btn" href={`/orders/${ticket.orderId}`}>
               销售单
             </Link>
+            <Link className="btn" href="/warehouse/outbound">
+              返回
+            </Link>
           </>
         }
       />
+      <div className="hint">
+        {requested
+          ? "待确认的发货申请可改数量、地址和备注。输错了先保存修改，再确认出库。"
+          : shipped
+            ? "已出库仍可改数量（会冲回原出库再按新数量出库）。"
+            : "已驳回的出库单不能修改。"}
+      </div>
       <div className="card">
         <div className="card-bd meta">
           <div>
             <span>客户名称</span>
             <b>{ticket.customerName}</b>
+          </div>
+          <div>
+            <span>业务员</span>
+            <b>{salesName}</b>
           </div>
           <div>
             <span>销售单</span>
@@ -1247,7 +1243,11 @@ export function OutboundDetail({ id }: { id: string }) {
           </div>
           <div className="wide">
             <span>送货地址</span>
-            <b>{ticket.address || "—"}</b>
+            {editable ? (
+              <input value={address} onChange={(event) => setAddress(event.target.value)} />
+            ) : (
+              <b>{ticket.address || "—"}</b>
+            )}
           </div>
           <div>
             <span>申请人</span>
@@ -1261,7 +1261,11 @@ export function OutboundDetail({ id }: { id: string }) {
           </div>
           <div className="wide">
             <span>备注</span>
-            <b>{ticket.note || "—"}</b>
+            {editable ? (
+              <input value={note} onChange={(event) => setNote(event.target.value)} />
+            ) : (
+              <b>{ticket.note || "—"}</b>
+            )}
           </div>
         </div>
       </div>
@@ -1284,7 +1288,21 @@ export function OutboundDetail({ id }: { id: string }) {
                 <tr key={line.id}>
                   <td>{line.name}</td>
                   <td>{line.color}</td>
-                  <td className="num">{line.qty}</td>
+                  <td className="num">
+                    {editable ? (
+                      <input
+                        className="qty-input"
+                        style={{ width: 88, marginLeft: "auto" }}
+                        inputMode="numeric"
+                        value={qtys[line.id] ?? String(line.qty)}
+                        onChange={(event) =>
+                          setQtys((current) => ({ ...current, [line.id]: event.target.value.replace(/[^\d]/g, "") }))
+                        }
+                      />
+                    ) : (
+                      line.qty
+                    )}
+                  </td>
                   <td>{line.unit}</td>
                   <td className="num">{line.fromReserved ?? "—"}</td>
                   <td className="num">{line.fromPool ?? "—"}</td>
@@ -1293,7 +1311,71 @@ export function OutboundDetail({ id }: { id: string }) {
             </tbody>
           </table>
         </div>
+        {editable ? (
+          <div className="card-bd">
+            <div className="action-bar">
+              {requested && can(role, ["warehouse"]) ? (
+                <button className="btn btn-danger" type="button" onClick={() => setRejecting(true)}>
+                  驳回
+                </button>
+              ) : null}
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const lines = ticket.lines.map((line) => ({
+                    lineId: line.orderLineId,
+                    qty: Number(qtys[line.id] || 0),
+                  }));
+                  if (lines.every((line) => line.qty <= 0)) return notify("请至少填写一行送货数量");
+                  const done = await act(
+                    "outbound.update",
+                    { id: ticket.id, lines, address, note },
+                    "出库单已保存",
+                  );
+                  if (done.ok) setLoaded("");
+                }}
+              >
+                保存修改
+              </button>
+              {requested && can(role, ["warehouse"]) ? (
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const lines = ticket.lines.map((line) => ({
+                      lineId: line.orderLineId,
+                      qty: Number(qtys[line.id] || 0),
+                    }));
+                    if (lines.every((line) => line.qty <= 0)) return notify("请至少填写一行送货数量");
+                    const saved = await act("outbound.update", { id: ticket.id, lines, address, note });
+                    if (!saved.ok) return;
+                    await act("outbound.confirm", { id: ticket.id }, "已确认出库");
+                    setLoaded("");
+                  }}
+                >
+                  确认出库
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
+      {rejecting ? (
+        <ReasonDialog
+          title="驳回发货申请"
+          label="驳回原因"
+          confirmText="确认驳回"
+          danger
+          onClose={() => setRejecting(false)}
+          onConfirm={async (text) => {
+            const done = await act("outbound.reject", { id: ticket.id, reason: text }, "已驳回发货申请");
+            if (done.ok) setRejecting(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

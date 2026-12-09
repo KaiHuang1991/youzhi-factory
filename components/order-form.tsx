@@ -59,6 +59,10 @@ function snapshotOf(input: {
   });
 }
 
+function productLabel(product: { sku: string; name: string }) {
+  return product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name || product.sku;
+}
+
 function ProductSearch({
   products,
   productId,
@@ -96,37 +100,50 @@ function ProductSearch({
   }, [open]);
 
   if (locked) {
-    return <span>{selected ? `${selected.sku} ${selected.name}` : "—"}</span>;
+    return (
+      <span className="goods-picked">
+        {selected?.image ? <img className="goods-thumb" src={selected.image} alt="" /> : <span className="goods-thumb empty">无图</span>}
+        <span>{selected ? productLabel(selected) : "—"}</span>
+      </span>
+    );
   }
 
   return (
     <div className="goods-pick" ref={rootRef}>
-      <input
-        value={open ? query : selected ? `${selected.sku} ${selected.name}` : ""}
-        placeholder="搜索货号或名称"
-        aria-label="搜索产品"
-        onFocus={() => {
-          setQuery("");
-          setOpen(true);
-        }}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setOpen(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-          if (event.key === "Enter" && matches[0]) {
-            event.preventDefault();
-            pick(matches[0]);
-          }
-        }}
-      />
+      <div className="goods-pick-row">
+        {selected ? (
+          selected.image ? <img className="goods-thumb" src={selected.image} alt="" /> : <span className="goods-thumb empty">无图</span>
+        ) : (
+          <span className="goods-thumb empty">主图</span>
+        )}
+        <input
+          value={open ? query : selected ? productLabel(selected) : ""}
+          placeholder="搜索货号或名称"
+          aria-label="搜索产品"
+          onFocus={() => {
+            setQuery("");
+            setOpen(true);
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Enter" && matches[0]) {
+              event.preventDefault();
+              pick(matches[0]);
+            }
+          }}
+        />
+      </div>
       {open ? (
         <div className="goods-menu">
           {matches.length === 0 ? <div className="muted">没有匹配的产品</div> : null}
           {matches.map((item) => (
             <button key={item.id} type="button" className={item.id === productId ? "on" : ""} onClick={() => pick(item)}>
-              <b>{item.sku}</b> {item.name}
+              {item.image ? <img className="goods-thumb" src={item.image} alt="" /> : <span className="goods-thumb empty">无图</span>}
+              <span className="goods-label">{productLabel(item)}</span>
             </button>
           ))}
         </div>

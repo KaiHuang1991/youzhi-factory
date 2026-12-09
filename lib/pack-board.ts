@@ -90,7 +90,9 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
             })
             .map((line) => {
               const product = state.products.find((item) => item.id === line.productId);
-              return product ? `${product.sku} ${product.name}` : `${line.sku} ${line.color}`;
+              if (!product) return `${line.sku} ${line.color}`.trim();
+              const label = product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name || product.sku;
+              return label;
             }),
         ),
       ];

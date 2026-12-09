@@ -9,6 +9,13 @@ import { useStore } from "./shell";
 import { Modal, PageHeader } from "./ui";
 import { shrinkImage } from "./part-picker";
 
+interface SpecRow {
+  key: string;
+  sku: string;
+  spec: string;
+  initialOnHand: string;
+}
+
 interface Draft {
   id?: string;
   name: string;
@@ -19,6 +26,30 @@ interface Draft {
   stockLower: string;
   remark: string;
   initialOnHand: string;
+  /** 新建时可一次添加多个规格（颜色），每个规格会存成一条配件 */
+  specs?: SpecRow[];
+}
+
+const QUICK_SPECS = ["粉色", "蓝色", "绿色", "黄色", "红色", "橙色", "白色", "混装"];
+
+function uid() {
+  return `r_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/** 按现有 PJ-数字 编码取最大号 +1，例如 PJ-151 → PJ-152 */
+function nextPartSku(parts: { sku: string }[], reserved: string[] = []) {
+  let max = 0;
+  for (const sku of [...parts.map((part) => part.sku), ...reserved]) {
+    const match = String(sku || "")
+      .trim()
+      .match(/^PJ-(\d+)$/i);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `PJ-${max + 1}`;
+}
+
+function emptySpecRow(parts: { sku: string }[], reserved: string[] = []): SpecRow {
+  return { key: uid(), sku: nextPartSku(parts, reserved), spec: "", initialOnHand: "0" };
 }
 
 export function PartDeleteDialog({
@@ -82,29 +113,51 @@ export function PartsPage() {
     return state!.stocks.find((item) => item.itemType === "part" && item.itemId === partId && item.warehouseId === warehouseId);
   }
 
+  function openNew() {
+    const first = emptySpecRow(state.parts);
+    setDraft({
+      name: "",
+      sku: first.sku,
+      spec: "",
+      unit: "个",
+      warehouseId: partsWh[0]?.id || "",
+      stockLower: "0",
+      remark: "",
+      initialOnHand: "0",
+      specs: [first],
+    });
+  }
+
+  function updateSpecRow(key: string, patch: Partial<SpecRow>) {
+    if (!draft?.specs) return;
+    setDraft({
+      ...draft,
+      specs: draft.specs.map((row) => (row.key === key ? { ...row, ...patch } : row)),
+    });
+  }
+
+  function addSpecRow(spec = "") {
+    if (!draft?.specs) return;
+    if (spec && draft.specs.some((row) => row.spec.trim() === spec)) return;
+    const reserved = draft.specs.map((row) => row.sku);
+    const row = emptySpecRow(state.parts, reserved);
+    row.spec = spec;
+    setDraft({ ...draft, specs: [...draft.specs, row] });
+  }
+
+  function removeSpecRow(key: string) {
+    if (!draft?.specs || draft.specs.length <= 1) return;
+    setDraft({ ...draft, specs: draft.specs.filter((row) => row.key !== key) });
+  }
+
   return (
     <div>
       <PageHeader
         title="配件"
-        desc="配件档案和成品分开。一楼生产后在「配件入库」增加库存，三楼排单时从「配件库存」出库。"
+        desc="配件档案和成品分开。同一名称可按规格（颜色）建多条。一楼生产后在「配件入库」增加库存，三楼排单时从「配件库存」出库。"
         extra={
           editable ? (
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() =>
-                setDraft({
-                  name: "",
-                  sku: "",
-                  spec: "",
-                  unit: "个",
-                  warehouseId: partsWh[0]?.id || "",
-                  stockLower: "0",
-                  remark: "",
-                  initialOnHand: "0",
-                })
-              }
-            >
+            <button className="btn btn-primary" type="button" onClick={openNew}>
               新配件
             </button>
           ) : null
@@ -215,18 +268,29 @@ export function PartsPage() {
               <span>名称</span>
               <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
             </label>
-            <label className="field">
-              <span>编码</span>
-              <input value={draft.sku} onChange={(event) => setDraft({ ...draft, sku: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>规格</span>
-              <input value={draft.spec} onChange={(event) => setDraft({ ...draft, spec: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>单位</span>
-              <input value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} />
-            </label>
+            {draft.id ? (
+              <label className="field">
+                <span>编码</span>
+                <input value={draft.sku} onChange={(event) => setDraft({ ...draft, sku: event.target.value })} />
+              </label>
+            ) : (
+              <label className="field">
+                <span>单位</span>
+                <input value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} />
+              </label>
+            )}
+            {draft.id ? (
+              <label className="field">
+                <span>规格</span>
+                <input value={draft.spec} onChange={(event) => setDraft({ ...draft, spec: event.target.value })} placeholder="如：粉色、蓝色" />
+              </label>
+            ) : null}
+            {draft.id ? (
+              <label className="field">
+                <span>单位</span>
+                <input value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} />
+              </label>
+            ) : null}
             <label className="field">
               <span>仓库</span>
               <select value={draft.warehouseId} onChange={(event) => setDraft({ ...draft, warehouseId: event.target.value })}>
@@ -241,16 +305,89 @@ export function PartsPage() {
               <span>库存下限</span>
               <input value={draft.stockLower} onChange={(event) => setDraft({ ...draft, stockLower: event.target.value })} />
             </label>
-            {draft.id ? null : (
-              <label className="field">
-                <span>期初库存</span>
-                <input value={draft.initialOnHand} onChange={(event) => setDraft({ ...draft, initialOnHand: event.target.value })} />
-              </label>
-            )}
             <label className="field wide">
               <span>备注</span>
               <input value={draft.remark} onChange={(event) => setDraft({ ...draft, remark: event.target.value })} />
             </label>
+            {!draft.id && draft.specs ? (
+              <div className="field wide">
+                <span>规格（颜色）</span>
+                <p className="muted" style={{ margin: "4px 0 8px" }}>
+                  同一名称可一次添加多个规格，每个规格会单独存成一条配件（和现有「组合把 / 粉色、蓝色…」一样）。
+                </p>
+                <div className="links" style={{ marginBottom: 8, flexWrap: "wrap" }}>
+                  {QUICK_SPECS.map((spec) => (
+                    <button
+                      key={spec}
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={draft.specs.some((row) => row.spec.trim() === spec)}
+                      onClick={() => addSpecRow(spec)}
+                    >
+                      +{spec}
+                    </button>
+                  ))}
+                  <button className="btn btn-sm" type="button" onClick={() => addSpecRow()}>
+                    +自定义规格
+                  </button>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>编码</th>
+                        <th>规格</th>
+                        <th className="num">期初库存</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {draft.specs.map((row) => (
+                        <tr key={row.key}>
+                          <td>
+                            <input
+                              value={row.sku}
+                              aria-label="编码"
+                              onChange={(event) => updateSpecRow(row.key, { sku: event.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              value={row.spec}
+                              placeholder="如：粉色"
+                              aria-label="规格"
+                              onChange={(event) => updateSpecRow(row.key, { spec: event.target.value })}
+                            />
+                          </td>
+                          <td className="num">
+                            <input
+                              className="qty-input"
+                              style={{ marginLeft: "auto" }}
+                              inputMode="numeric"
+                              value={row.initialOnHand}
+                              aria-label="期初库存"
+                              onChange={(event) =>
+                                updateSpecRow(row.key, { initialOnHand: event.target.value.replace(/[^\d]/g, "") })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <button
+                              className="btn btn-sm"
+                              type="button"
+                              disabled={draft.specs!.length <= 1}
+                              onClick={() => removeSpecRow(row.key)}
+                            >
+                              删除
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
             {draft.id ? (
               <label className="field wide">
                 <span>图片</span>
@@ -303,17 +440,53 @@ export function PartsPage() {
               type="button"
               disabled={busy}
               onClick={async () => {
-                if (!draft.name.trim() || !draft.sku.trim()) return notify("请填写名称和编码");
-                const done = await act(
-                  "part.save",
-                  {
-                    ...draft,
+                if (!draft.name.trim()) return notify("请填写名称");
+                if (draft.id) {
+                  if (!draft.sku.trim()) return notify("请填写编码");
+                  const done = await act(
+                    "part.save",
+                    {
+                      ...draft,
+                      stockLower: Number(draft.stockLower || 0),
+                    },
+                    "配件已保存",
+                  );
+                  if (done.ok) setDraft(null);
+                  return;
+                }
+                const rows = draft.specs || [];
+                if (!rows.length) return notify("请至少添加一个规格");
+                if (rows.some((row) => !row.sku.trim())) return notify("请填写编码");
+                if (rows.some((row) => !row.spec.trim())) return notify("请填写规格（颜色）");
+                const specs = rows.map((row) => row.spec.trim());
+                if (new Set(specs).size !== specs.length) return notify("同一配件里规格不能重复");
+                const skus = rows.map((row) => row.sku.trim());
+                if (new Set(skus).size !== skus.length) return notify("编码不能重复");
+                for (const row of rows) {
+                  if (state.parts.some((part) => part.sku === row.sku.trim())) {
+                    return notify(`编码 ${row.sku.trim()} 已存在`);
+                  }
+                  if (state.parts.some((part) => part.name === draft.name.trim() && part.spec === row.spec.trim())) {
+                    return notify(`${draft.name.trim()} 已有规格「${row.spec.trim()}」`);
+                  }
+                }
+                let saved = 0;
+                for (const row of rows) {
+                  const done = await act("part.save", {
+                    name: draft.name.trim(),
+                    sku: row.sku.trim(),
+                    spec: row.spec.trim(),
+                    unit: draft.unit,
+                    warehouseId: draft.warehouseId,
                     stockLower: Number(draft.stockLower || 0),
-                    initialOnHand: draft.id ? undefined : Number(draft.initialOnHand || 0),
-                  },
-                  "配件已保存",
-                );
-                if (done.ok) setDraft(null);
+                    remark: draft.remark,
+                    initialOnHand: Number(row.initialOnHand || 0),
+                  });
+                  if (!done.ok) return;
+                  saved += 1;
+                }
+                notify(saved > 1 ? `已保存 ${saved} 个规格` : "配件已保存", "ok");
+                setDraft(null);
               }}
             >
               保存

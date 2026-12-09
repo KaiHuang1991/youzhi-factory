@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { can } from "@/lib/format";
+import { filtering, productMatch, unique } from "@/lib/list-filter";
 import type { Product } from "@/lib/types";
 import { uid } from "@/lib/uid";
+import { FilterPanel, productFilterFields } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { shrinkImage } from "./part-picker";
 import { useStore } from "./shell";
-import { PageHeader } from "./ui";
+import { Modal, PageHeader } from "./ui";
 
 const TAGS = ["爆款", "新品", "促销"];
 const PRESETS = ["混装", "粉色", "紫色", "蓝色", "白色", "绿色", "透明", "黄色"];
@@ -49,6 +51,16 @@ function moneyText(product: Product, key: "salePrice") {
   return `¥${Math.min(...values)}起`;
 }
 
+function PhotoPreview({ title, src, onClose }: { title: string; src: string; onClose: () => void }) {
+  return (
+    <Modal title={title} onClose={onClose} wide>
+      <div className="mz-photo-frame">
+        <img src={src} alt="" />
+      </div>
+    </Modal>
+  );
+}
+
 function PhotoSlot({
   label,
   src,
@@ -62,27 +74,45 @@ function PhotoSlot({
   onFile: (file: File | undefined) => void;
   onClear: () => void;
 }) {
+  const [preview, setPreview] = useState(false);
+  const title = label.replace(/^上传/, "") || "图片";
+
   return (
     <div className="mz-slot">
-      <label>
-        {src ? <img src={src} alt="" /> : <span className="mz-slot-plus">+<small>{label}</small></span>}
-        <input
-          type="file"
-          accept="image/*"
-          aria-label={label}
-          disabled={disabled}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            onFile(file);
-          }}
-        />
-      </label>
+      {src ? (
+        <button className="mz-slot-view" type="button" aria-label={`查看${title}`} onClick={() => setPreview(true)}>
+          <img src={src} alt="" />
+        </button>
+      ) : (
+        <label>
+          <span className="mz-slot-plus">+<small>{label}</small></span>
+          <input
+            type="file"
+            accept="image/*"
+            aria-label={label}
+            disabled={disabled}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              onFile(file);
+            }}
+          />
+        </label>
+      )}
       {src && !disabled ? (
-        <button className="mz-slot-x" type="button" aria-label={`去掉${label}`} onClick={onClear}>
+        <button
+          className="mz-slot-x"
+          type="button"
+          aria-label={`去掉${label}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClear();
+          }}
+        >
           ×
         </button>
       ) : null}
+      {preview && src ? <PhotoPreview title={title} src={src} onClose={() => setPreview(false)} /> : null}
     </div>
   );
 }
@@ -95,6 +125,7 @@ export function ProductForm({ id }: { id?: string }) {
   const [category, setCategory] = useState("");
   const [addingCategory, setAddingCategory] = useState(false);
   const [warehouseId, setWarehouseId] = useState("");
+  const [source, setSource] = useState<"make" | "buy">("make");
   const [remark, setRemark] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [variants, setVariants] = useState<DraftVariant[]>([]);
@@ -120,6 +151,7 @@ export function ProductForm({ id }: { id?: string }) {
     setSku(product.sku);
     setCategory(product.category);
     setWarehouseId(product.warehouseId);
+    setSource(product.source === "buy" ? "buy" : "make");
     setRemark(product.remark);
     setTags(product.tags);
     setVariants(
@@ -235,6 +267,7 @@ export function ProductForm({ id }: { id?: string }) {
         sku: sku.trim(),
         category,
         warehouseId,
+        source,
         remark,
         tags,
         variants: variants.map((item) => ({
@@ -314,6 +347,19 @@ export function ProductForm({ id }: { id?: string }) {
               </select>
               <em />
             </label>
+            <label className="mz-line">
+              <span>生产类型</span>
+              <select
+                aria-label="生产类型"
+                value={source}
+                disabled={!editable}
+                onChange={(event) => setSource(event.target.value === "buy" ? "buy" : "make")}
+              >
+                <option value="make">自制（需配件）</option>
+                <option value="buy">外购（无需配件）</option>
+              </select>
+              <em />
+            </label>
           </div>
           <div className="mz-photos">
             <PhotoSlot label="上传主图" src={mainSrc} disabled={!editable} onFile={(file) => void onMain("main", file)} onClear={() => void clearMain("main")} />
@@ -335,26 +381,17 @@ export function ProductForm({ id }: { id?: string }) {
           ) : null}
           {variants.map((variant) => {
             const src = savedColorImage(variant);
+            const label = `${variant.color || dimLabel}图片`;
             return (
               <div className="mz-color-card" key={variant.key}>
-                <label>
-                  {src ? <img src={src} alt="" /> : <span>点击添加图片</span>}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    aria-label={`${variant.color || dimLabel}图片`}
-                    disabled={!editable}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      void onColorImage(variant, file);
-                    }}
-                  />
-                </label>
+                <PhotoSlot
+                  label={src ? label : "点击添加图片"}
+                  src={src}
+                  disabled={!editable}
+                  onFile={(file) => void onColorImage(variant, file)}
+                  onClear={() => void clearColorImage(variant)}
+                />
                 <small>{variant.color || "未命名"}</small>
-                {src && editable ? (
-                  <button className="mz-slot-x" type="button" aria-label={`去掉${variant.color}图片`} onClick={() => void clearColorImage(variant)}>×</button>
-                ) : null}
               </div>
             );
           })}
@@ -466,23 +503,21 @@ export function ProductForm({ id }: { id?: string }) {
 
 export function ProductsPage() {
   const { state, act, busy, notify } = useStore();
-  const [draftQ, setDraftQ] = useState("");
-  const [draftCat, setDraftCat] = useState("");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string[]>([]);
   const [batch, setBatch] = useState("");
   const [page, setPage] = useState(1);
   if (!state) return null;
   const editable = can(state.me.activeRole, ["sales", "warehouse", "packaging"]);
-  const categories = [...new Set(state.products.map((item) => item.category).filter(Boolean))];
-  const q = query.trim().toLowerCase();
-  const rows = state.products.filter((product) => {
-    if (category && product.category !== category) return false;
-    if (!q) return true;
-    return `${product.name} ${product.sku} ${product.category}`.toLowerCase().includes(q);
-  });
+  const finishedWh = state.warehouses.filter((item) => item.kind === "finished");
+  const rows = state.products.filter((product) => productMatch(product, values));
   const view = pageOf(rows, page);
+  const fields = productFilterFields({
+    names: unique(state.products.map((item) => item.name)),
+    categories: unique(state.products.map((item) => item.category)),
+    colors: unique(state.products.flatMap((item) => item.variants.map((variant) => variant.color))),
+    warehouses: finishedWh.map((item) => ({ value: item.id, label: item.name })),
+  });
 
   function toggle(id: string) {
     setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -503,24 +538,34 @@ export function ProductsPage() {
 
   return (
     <div>
-      <div className="mz-toolbar">
-        <input className="search" placeholder="请扫描产品条形码" aria-label="搜索产品" value={draftQ} onChange={(event) => setDraftQ(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { setQuery(draftQ); setCategory(draftCat); } }} />
-        <select aria-label="产品分类" value={draftCat} onChange={(event) => setDraftCat(event.target.value)}>
-          <option value="">请选择</option>
-          {categories.map((item) => (
-            <option key={item} value={item}>{item}</option>
-          ))}
-        </select>
-        <button className="btn btn-primary" type="button" onClick={() => { setQuery(draftQ); setCategory(draftCat); setPage(1); }}>搜索</button>
-        <span className="mz-grow" />
-        {editable ? (
-          <select aria-label="批量操作" value={batch} onChange={(event) => void runBatch(event.target.value)}>
-            <option value="">批量操作</option>
-            <option value="delete">删除</option>
-          </select>
-        ) : null}
-        {editable ? <Link className="btn btn-primary" href="/products/new">+ 新增产品</Link> : null}
-      </div>
+      <PageHeader
+        title="产品"
+        desc="产品档案。点「搜索」按货号、名称、分类、颜色、标签等筛选。"
+        extra={
+          <span className="mz-toolbar-inline">
+            {editable ? (
+              <select aria-label="批量操作" value={batch} onChange={(event) => void runBatch(event.target.value)}>
+                <option value="">批量操作</option>
+                <option value="delete">删除</option>
+              </select>
+            ) : null}
+            {editable ? <Link className="btn btn-primary" href="/products/new">+ 新增产品</Link> : null}
+          </span>
+        }
+      />
+      <FilterPanel
+        idPrefix="product"
+        fields={fields}
+        values={values}
+        onChange={(key, value) => {
+          setValues((current) => ({ ...current, [key]: value }));
+          setPage(1);
+        }}
+        onClear={() => {
+          setValues({});
+          setPage(1);
+        }}
+      />
       <div className="card">
         <div className="table-wrap">
           <table className="sheet">
@@ -540,7 +585,12 @@ export function ProductsPage() {
                   <td className="check">{editable ? <input type="checkbox" aria-label={`选择${product.name}`} checked={picked.includes(product.id)} onChange={() => toggle(product.id)} /> : null}</td>
                   <td>{product.image ? <img className="product-photo" src={product.image} alt="" /> : <span className="product-photo empty">无图</span>}</td>
                   <td>{product.category || "—"}</td>
-                  <td><Link className="mz-name" href={`/products/${product.id}`}>{product.sku} {product.name}</Link></td>
+                  <td>
+                    <Link className="mz-name" href={`/products/${product.id}`}>
+                      {product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name}
+                    </Link>
+                    {product.source === "buy" ? <span className="mz-mid" style={{ marginLeft: 6 }}>外购</span> : null}
+                  </td>
                   <td>{moneyText(product, "salePrice")}</td>
                   <td>
                     <span className="mz-op">
@@ -564,7 +614,7 @@ export function ProductsPage() {
               ))}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={6}><div className="empty">{query || category ? "没有符合条件的产品" : "还没有产品"}</div></td>
+                  <td colSpan={6}><div className="empty">{filtering(values) ? "没有符合条件的产品" : "还没有产品"}</div></td>
                 </tr>
               ) : null}
             </tbody>

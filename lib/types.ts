@@ -56,6 +56,9 @@ export interface ProductPart {
   qty: number;
 }
 
+/** make=自制需配件；buy=外购整件，跳过配件关联与分配 */
+export type ProductSource = "make" | "buy";
+
 export interface Product {
   id: string;
   name: string;
@@ -64,6 +67,8 @@ export interface Product {
   warehouseId: string;
   remark: string;
   tags: string[];
+  /** 缺省或旧数据按自制 */
+  source?: ProductSource;
   variants: Variant[];
   bom?: ProductPart[];
   image?: string;

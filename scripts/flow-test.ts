@@ -427,19 +427,7 @@ async function main() {
   assert(readyIn.lines[0].forOrderQty === 1, "ready pack inbound");
   assert(orderOf(res.state, readyId).awaitingInbound, "ready awaits warehouse");
 
-  const mixBefore = stock(getState(wh.id, "warehouse")!, "v_ab_mix").onHand;
-  await fails(() => perform(machine.id, "machine", "inbound.pack", { lines: [{ variantId: "v_ab_mix", qty: 2 }] }), "只有仓库");
-  await fails(() => perform(wh.id, "warehouse", "inbound.pack", { lines: [{ variantId: "v_ab_mix", qty: 0 }] }), "必须大于 0");
-  res = perform(wh.id, "warehouse", "inbound.pack", {
-    lines: [
-      { variantId: "v_ab_mix", qty: 2 },
-      { variantId: "v_ab_mix", qty: 1 },
-    ],
-  });
-  const packTicket = res.state.inbounds.find((item) => item.id === res.result!.id)!;
-  assert(packTicket.source === "pack" && packTicket.status === "confirmed" && packTicket.lines.length === 1, "pack ticket");
-  assert((packTicket.lines[0].actualExcess || 0) === 3, "pack qty merged");
-  assert(stock(res.state, "v_ab_mix").onHand === mixBefore + 3, "pack inbound stock");
+  await fails(() => perform(wh.id, "warehouse", "inbound.pack", { lines: [{ variantId: "v_ab_mix", qty: 2 }] }), "仓库不能自行");
 
   await fails(
     () =>

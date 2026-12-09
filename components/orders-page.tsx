@@ -7,10 +7,12 @@ import {
   can,
   deliveredAmount,
   fmtTime,
+  isOrderUnfinished,
   money,
   orderAmount,
   orderFullyReady,
   orderHasPendingShip,
+  ORDER_STATUS_LABEL,
   orderReadyLabel,
   paidAmountOf,
   payBucket,
@@ -20,60 +22,111 @@ import {
 } from "@/lib/format";
 import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
 import { orderReadyToPack } from "@/lib/part-demand";
-import { FilterPanel, salesFilterFields, type FilterField } from "./filter-panel";
+import { rowClick } from "@/lib/row-click";
+import { FilterPanel, salesFilterFields } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { PackBoardCard } from "./pack-board";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
 import type { PublicState, SalesOrder } from "@/lib/types";
 
-const STAGE_OPTIONS = [
-  { value: "open", label: "未完成" },
-  { value: "draft", label: "草稿" },
-  { value: "pending_schedule", label: "待排单" },
-  { value: "ready_pack", label: "可包装" },
-  { value: "producing", label: "生产中" },
-  { value: "stock_ready", label: "全部备齐" },
-  { value: "awaiting_ship", label: "等待仓库发货" },
-  { value: "ship", label: "待出库" },
-  { value: "done", label: "已交付" },
-];
-
 function packReady(order: SalesOrder, state: PublicState) {
   return orderReadyToPack(order, state.products, state.parts, state.workOrders);
-}
-
-function stageHit(order: SalesOrder, stage: string, state: PublicState) {
-  if (!stage) return true;
-  if (stage === "draft") return order.status === "draft";
-  if (stage === "ready_pack") return packReady(order, state);
-  if (stage === "pending_schedule") return (order.status === "pending_schedule" || order.status === "schedule_rejected" || Boolean(order.reschedule)) && !packReady(order, state);
-  if (stage === "producing") return order.status === "in_production" || order.awaitingInbound;
-  if (stage === "awaiting_ship") return orderHasPendingShip(order.id, state.outbounds);
-  if (stage === "stock_ready") return orderFullyReady(order) && !orderHasPendingShip(order.id, state.outbounds);
-  if (stage === "ship") return ["ready_to_deliver", "production_done", "partial_delivered"].includes(order.status) || (order.status === "fully_delivered" && shipBucket(order) === "partial");
-  if (stage === "done") return shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
-  const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
-  return order.status !== "cancelled" && !settled;
 }
 
 function statusCell(order: SalesOrder, state: PublicState) {
   if (orderHasPendingShip(order.id, state.outbounds)) return <span className="mz-mid">等待仓库发货</span>;
   if (packReady(order, state)) return <span className="ready-mark">可包装</span>;
   if (order.status === "pending_schedule" || order.reschedule) return <span className="mz-bad">待排单</span>;
+  if (order.status === "schedule_rejected") return <span className="mz-bad">已退回销售</span>;
+  if (order.status === "draft") return <span className="muted">草稿</span>;
   const ready = orderReadyLabel(order, state.outbounds);
   if (ready === "全部备齐") return <span className="ready-mark">全部备齐</span>;
   if (ready === "待入库") return <span className="mz-bad">待入库</span>;
   if (ready === "部分可出") return <span className="mz-mid">部分可出</span>;
   if (ready === "未备齐") return <span className="mz-bad">未备齐</span>;
-  return null;
+  if (order.status === "in_production") return <span className="mz-mid">包装中/待入库</span>;
+  if (order.status === "production_done") return <span className="ready-mark">已包装入库</span>;
+  if (order.status === "partial_delivered") return <span className="mz-mid">部分发货</span>;
+  if (order.status === "ready_to_deliver") return <span className="ready-mark">可发货</span>;
+  return <span>{ORDER_STATUS_LABEL[order.status] || order.status}</span>;
+}
+
+function OrderTable({
+  rows,
+  state,
+  emptyText,
+  showStatus,
+}: {
+  rows: SalesOrder[];
+  state: PublicState;
+  emptyText: string;
+  showStatus: boolean;
+}) {
+  const router = useRouter();
+  return (
+    <div className="table-wrap">
+      <table className="sheet">
+        <thead>
+          <tr>
+            <th>单号</th>
+            <th>客户名称</th>
+            <th>日期</th>
+            {showStatus ? <th>订单状态</th> : null}
+            <th className="num">合同金额</th>
+            <th className="num">已送货</th>
+            <th className="num">未收款</th>
+            <th className="num">已收款</th>
+            <th>收款状态</th>
+            <th>送货状态</th>
+            <th>制单人</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((order) => {
+            const contract = orderAmount(order);
+            const sent = deliveredAmount(order);
+            const received = paidAmountOf(order);
+            const unpaid = Math.max(0, contract - received);
+            const pay = payBucket(order);
+            const ship = shipBucket(order);
+            const canPack = packReady(order, state);
+            const pendingShip = orderHasPendingShip(order.id, state.outbounds);
+            const stockReady = orderFullyReady(order) && !pendingShip;
+            return (
+              <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} {...rowClick(() => router.push(`/orders/${order.id}`))}>
+                <td className="strong">{order.orderNo}</td>
+                <td>{order.customerName}</td>
+                <td>{order.orderDate}</td>
+                {showStatus ? <td>{statusCell(order, state)}</td> : null}
+                <td className="num">{money(contract)}</td>
+                <td className="num">{money(sent)}</td>
+                <td className="num">{money(unpaid)}</td>
+                <td className="num">{money(received)}</td>
+                <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{payLabel(order)}</td>
+                <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
+                <td>{order.creatorName}</td>
+              </tr>
+            );
+          })}
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={showStatus ? 11 : 10}>
+                <div className="empty">{emptyText}</div>
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function OrdersPage() {
   const { state } = useStore();
-  const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(1);
+  const [openPage, setOpenPage] = useState(1);
+  const [donePage, setDonePage] = useState(1);
   if (!state) return null;
   const role = state.me.activeRole;
   const hints = {
@@ -82,89 +135,55 @@ export function OrdersPage() {
     colors: unique(state.products.flatMap((product) => product.variants.map((variant) => variant.color))),
     sales: unique(state.orders.map((order) => order.creatorName)),
   };
-  const rows = state.orders.filter((order) => salesOrderMatch(order, values) && stageHit(order, values.stage || "", state));
-  const fields: FilterField[] = salesFilterFields(hints);
-  const payIndex = fields.findIndex((field) => field.type === "select" && field.key === "pay");
-  fields.splice(payIndex + 1, 0, { type: "select", key: "stage", label: "单据状态", options: STAGE_OPTIONS });
-  const view = pageOf(rows, page);
+  const matched = state.orders.filter((order) => salesOrderMatch(order, values) && order.status !== "cancelled");
+  const openRows = matched.filter((order) => isOrderUnfinished(order));
+  const doneRows = matched.filter((order) => !isOrderUnfinished(order));
+  const openView = pageOf(openRows, openPage);
+  const doneView = pageOf(doneRows, donePage);
+  const fields = salesFilterFields(hints);
 
   return (
     <div>
       <PageHeader
         title="销售单"
-        desc="上方是待分配/可包装（含单款可先包装）；下方是全部销售单。单号按 YZ + 日期 + 当日流水。"
+        desc="上方未完成订单（含订单状态）；下方已完成订单。侧栏角标为未完成数量。单号按 YZ + 日期 + 当日流水。"
         extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null}
       />
-      <PackBoardCard />
+      {role === "packaging" || role === "admin" ? <PackBoardCard /> : null}
       <FilterPanel
         idPrefix="orders"
         fields={fields}
         values={values}
         onChange={(key, value) => {
           setValues((current) => ({ ...current, [key]: value }));
-          setPage(1);
+          setOpenPage(1);
+          setDonePage(1);
         }}
         onClear={() => {
           setValues({});
-          setPage(1);
+          setOpenPage(1);
+          setDonePage(1);
         }}
       />
       <div className="card">
-        <div className="table-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>单号</th>
-                <th>客户名称</th>
-                <th>日期</th>
-                <th>状态</th>
-                <th className="num">合同金额</th>
-                <th className="num">已送货</th>
-                <th className="num">未收款</th>
-                <th className="num">已收款</th>
-                <th>收款状态</th>
-                <th>送货状态</th>
-                <th>制单人</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.slice.map((order) => {
-                const contract = orderAmount(order);
-                const sent = deliveredAmount(order);
-                const received = paidAmountOf(order);
-                const unpaid = Math.max(0, contract - received);
-                const pay = payBucket(order);
-                const ship = shipBucket(order);
-                const canPack = packReady(order, state);
-                const pendingShip = orderHasPendingShip(order.id, state.outbounds);
-                const stockReady = orderFullyReady(order) && !pendingShip;
-                return (
-                  <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} onClick={() => router.push(`/orders/${order.id}`)}>
-                    <td className="strong">{order.orderNo}</td>
-                    <td>{order.customerName}</td>
-                    <td>{order.orderDate}</td>
-                    <td>{statusCell(order, state)}</td>
-                    <td className="num">{money(contract)}</td>
-                    <td className="num">{money(sent)}</td>
-                    <td className="num">{money(unpaid)}</td>
-                    <td className="num">{money(received)}</td>
-                    <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{payLabel(order)}</td>
-                    <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
-                    <td>{order.creatorName}</td>
-                  </tr>
-                );
-              })}
-              {view.total === 0 ? (
-                <tr>
-                  <td colSpan={11}>
-                    <div className="empty">没有符合条件的销售单</div>
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-        <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
+        <div className="card-hd">未完成订单 · {openView.total}</div>
+        <OrderTable
+          rows={openView.slice}
+          state={state}
+          showStatus
+          emptyText={filtering(values) ? "没有符合条件的未完成订单" : "当前没有未完成订单"}
+        />
+        <ListFoot total={openView.total} page={openView.current} pages={openView.pages} onPage={setOpenPage} />
+      </div>
+      <div className="card">
+        <div className="card-hd">已完成订单 · {doneView.total}</div>
+        <OrderTable
+          rows={doneView.slice}
+          state={state}
+          showStatus={false}
+          emptyText={filtering(values) ? "没有符合条件的已完成订单" : "还没有已完成订单"}
+        />
+        <ListFoot total={doneView.total} page={doneView.current} pages={doneView.pages} onPage={setDonePage} />
       </div>
     </div>
   );

@@ -28,6 +28,7 @@ import {
   orderShippable,
   scheduleApplied,
   shanghaiDay,
+  productLabel,
   shipBucket,
   shipLabel,
 } from "@/lib/format";
@@ -36,6 +37,7 @@ import { useStore } from "./shell";
 import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
+import { isBuyProduct } from "@/lib/part-demand";
 import { linePartsIssuedForProduce, productsReadyToAllocate } from "@/lib/schedule-doc";
 import { uid } from "@/lib/uid";
 import { PartSearch } from "./part-picker";
@@ -43,7 +45,16 @@ import { OrderForm } from "./order-form";
 
 type Plan = Record<string, { from: number; produce: number }>;
 
-type ProductBom = { id: string; sku: string; name: string; pieces: number; produced: number; ordered: number; bom: ProductPart[] };
+type ProductBom = {
+  id: string;
+  sku: string;
+  name: string;
+  pieces: number;
+  produced: number;
+  ordered: number;
+  bom: ProductPart[];
+  source?: "make" | "buy";
+};
 
 type PartRow = {
   partId: string;
@@ -126,6 +137,16 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     setShipKey(signature);
   }, [order, signature, shipKey]);
 
+  useEffect(() => {
+    if (!order) return;
+    if (typeof window === "undefined" || window.location.hash !== "#ship") return;
+    const timer = window.setTimeout(() => {
+      const node = pageRef.current?.querySelector("[data-ship], #ship");
+      node?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [order]);
+
   const deferredUnscheduled =
     !!state &&
     !!order &&
@@ -159,10 +180,12 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         produced: 0,
         ordered: 0,
         bom: product.bom || [],
+        source: product.source === "buy" ? "buy" : "make",
       };
       current.produced += produce * line.packQty;
       if (!order.reschedule) current.ordered += line.boxCount * line.packQty;
       current.bom = product.bom || [];
+      current.source = product.source === "buy" ? "buy" : "make";
       products.set(product.id, current);
     }
     const merged = new Map<string, PartRow>();
@@ -421,7 +444,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   function exportOrder() {
     const header = ["编号", "产品", "颜色", "箱量", "每箱数量", "总数量", "单价", "金额", "送货数量", "备注"];
     const rows = order.lines.map((line, index) =>
-      [index + 1, `${line.sku} ${line.productName}`, line.color, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.deliveredQty, line.remark]
+      [index + 1, productLabel(line.sku, line.productName), line.color, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.deliveredQty, line.remark]
         .map(csvCell)
         .join(","),
     );
@@ -438,13 +461,19 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const assignLeft = assignNeeds.some((line) => line.left > 0);
   const readyProducts = productsReadyToAllocate(order, state);
   const canAllocate = readyProducts.length > 0;
-  const partsReady = assignNeeds.length === 0 || !assignLeft;
-  const someLinePackable = order.lines.some((line) => line.boxCount > 0 && linePartsIssuedForProduce(order, line, line.boxCount, state));
+  const needsBom = partPlan.products.some((product) => !isBuyProduct(product) && product.bom.length === 0);
+  const buyOnly =
+    partPlan.products.length > 0 && partPlan.products.every((product) => isBuyProduct(product));
+  const partsReady =
+    !needsBom && ((assignNeeds.length > 0 && !assignLeft) || (assignNeeds.length === 0 && buyOnly));
+  const someLinePackable =
+    !needsBom && order.lines.some((line) => line.boxCount > 0 && linePartsIssuedForProduce(order, line, line.boxCount, state));
   const canShowPack =
-    partsReady ||
-    someLinePackable ||
-    order.lines.some((line) => (plan[line.id]?.produce || 0) > 0 || (plan[line.id]?.from || 0) > 0);
-  const needsBom = partPlan.products.some((product) => product.bom.length === 0);
+    !needsBom &&
+    (partsReady ||
+      someLinePackable ||
+      buyOnly ||
+      order.lines.some((line) => (plan[line.id]?.produce || 0) > 0 || (plan[line.id]?.from || 0) > 0));
   const partMakes = scheduling ? [] : (order.partMakes || []).filter((item) => item.qty > 0);
 
   return (
@@ -592,10 +621,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                   return (
                     <tr key={line.id}>
                       <td>{index + 1}</td>
-                      <td>
-                        {line.sku}
-                        <div className="muted">{line.productName}</div>
-                      </td>
+                      <td>{productLabel(line.sku, line.productName)}</td>
                       <td>{photo ? <img className="line-thumb" src={photo} alt="" /> : <ColorDot color={line.color} bare />}</td>
                       <td>{line.color}</td>
                       <td className="num">{stockOf(line).onHand}</td>
@@ -724,7 +750,9 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         {scheduling ? (
           <div className="card" id="schedule">
             <div className="card-hd">
-              <span>{needsBom ? "① 先关联配件" : !canShowPack ? "② 分配配件" : "③ 安排包装"}</span>
+              <span>
+                {needsBom ? "① 先关联配件" : buyOnly ? "外购成品·安排占用/入库" : !canShowPack ? "② 分配配件" : "③ 安排包装"}
+              </span>
               {canShowPack ? (
                 <span className="links">
                   <button className="btn btn-sm" type="button" onClick={fillSuggest}>
@@ -741,10 +769,12 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             <div className="card-bd">
               <div className="hint">
                 {needsBom
-                  ? "这张单的产品还没关联配件。先点「关联配件」选好每个成品要用几个，再去排单页安排一楼。"
-                  : !canShowPack
-                    ? "单款产品配件齐了就可以先「分配」该款，再安排包装；未齐的款可先催一楼。缺配件请到排单页「安排一楼生产」。"
-                    : "配件齐了的款可先填包装箱数；未齐的行填 0 暂缓。确认后生成待入库单给二楼仓库。"}
+                  ? "这张单还有自制成品没关联配件。外购成品无需配件；自制请先点「关联配件」。"
+                  : buyOnly
+                    ? "本单成品均为外购，无需分配配件。可直接占用成品库存，缺货部分填包装/入库箱数。"
+                    : !canShowPack
+                      ? "单款产品配件齐了就可以先「分配」该款，再安排包装；未齐的款可先催一楼。缺配件请到排单页「安排一楼生产」。外购成品无需配件。"
+                      : "配件齐了的款可先填包装箱数；未齐的行填 0 暂缓。外购成品可直接占用库存。确认后生成待入库单给二楼仓库。"}
               </div>
               {canShowPack ? (
                 <>
@@ -837,21 +867,25 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
               <div style={{ marginTop: 16 }}>
                 <div className="strong">配件</div>
                 <p className="muted" style={{ margin: "4px 0 8px" }}>
-                  按成品关联带出配件。单款齐了可先分配并包装该款；未齐的行包装箱数填 0。
+                  {buyOnly
+                    ? "外购成品整件进仓，不需要关联或分配配件。"
+                    : "按成品关联带出配件。单款齐了可先分配并包装该款；未齐的行包装箱数填 0。外购成品无需配件。"}
                 </p>
                 {partPlan.products.map((product) => {
                   const ready = readyProducts.some((item) => item.productId === product.id);
+                  const buy = isBuyProduct(product);
                   return (
                   <div key={product.id} style={{ marginBottom: 12 }}>
                     <div className="links" style={{ marginBottom: 6 }}>
                       <b>
                         {product.sku} {product.name}
                       </b>
+                      {buy ? <span className="mz-mid">外购，无需配件</span> : null}
                       <span className="muted">
                         {product.produced > 0 ? `本次生产 ${product.pieces} 件` : `订单需求 ${product.pieces} 件（实际生产为 0）`}
                       </span>
-                      {ready ? <span className="ready-mark">可先分配</span> : null}
-                      {can(role, ["packaging"]) && ready ? (
+                      {!buy && ready ? <span className="ready-mark">可先分配</span> : null}
+                      {!buy && can(role, ["packaging"]) && ready ? (
                         <button
                           className="btn btn-sm btn-primary"
                           type="button"
@@ -861,23 +895,25 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                           分配本款
                         </button>
                       ) : null}
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        onClick={() => {
-                          if (bomFor === product.id) {
-                            setBomFor("");
-                            setBomDraft(null);
-                            return;
-                          }
-                          setBomFor(product.id);
-                          setBomDraft({ productId: product.id, items: product.bom });
-                        }}
-                      >
-                        {product.bom.length ? "调整关联" : "关联配件"}
-                      </button>
+                      {!buy ? (
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={() => {
+                            if (bomFor === product.id) {
+                              setBomFor("");
+                              setBomDraft(null);
+                              return;
+                            }
+                            setBomFor(product.id);
+                            setBomDraft({ productId: product.id, items: product.bom });
+                          }}
+                        >
+                          {product.bom.length ? "调整关联" : "关联配件"}
+                        </button>
+                      ) : null}
                     </div>
-                    {bomFor === product.id ? (
+                    {!buy && bomFor === product.id ? (
                       <BomEditor
                         initial={product.bom}
                         parts={state.parts}
@@ -941,6 +977,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                       </tbody>
                     </table>
                   </div>
+                ) : buyOnly ? (
+                  <p className="muted">外购成品无需关联配件。</p>
                 ) : (
                   <p className="muted">还没有关联配件。点「关联配件」，选这个成品要用的奶嘴、瓶盖等，并填写每个成品用几个。</p>
                 )}
@@ -1147,7 +1185,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         ) : null}
 
         {openRequest ? (
-          <div className="card" data-ship>
+          <div className="card" data-ship id="ship">
             <div className="card-hd">
               <span>发货申请 {openRequest.ticketNo}</span>
               <Tag value={openRequest.status} label={OUTBOUND_STATUS_LABEL[openRequest.status]} />
@@ -1334,7 +1372,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             {order.lines.map((line) => (
               <tr key={line.id}>
                 <td>
-                  {line.sku} {line.productName}
+                  {productLabel(line.sku, line.productName)}
                 </td>
                 <td>{line.color}</td>
                 <td>{line.boxCount}</td>
@@ -1450,7 +1488,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 }
 
 function orderText(order: SalesOrder) {
-  const lines = order.lines.map((line, index) => `${index + 1}. ${line.sku} ${line.productName} ${line.color} ${line.boxCount}箱 × ${line.packQty}`).join("\n");
+  const lines = order.lines.map((line, index) => `${index + 1}. ${productLabel(line.sku, line.productName)} ${line.color} ${line.boxCount}箱 × ${line.packQty}`).join("\n");
   const link = `${location.origin}/orders/${order.id}`;
   return `销售单 ${order.orderNo}\n客户：${order.customerName}\n地址：${order.address || "—"}\n合同金额：${money(orderAmount(order))}\n${lines}\n${link}`;
 }
@@ -1532,9 +1570,7 @@ function BuyTable({ order, showParts }: { order: SalesOrder; showParts: boolean 
         <tbody>
           {order.lines.map((line) => (
             <tr key={line.id}>
-              <td>
-                {line.sku} {line.productName}
-              </td>
+              <td>{productLabel(line.sku, line.productName)}</td>
               <td>{line.color}</td>
               <td className="num">{scheduled ? line.qtyToProduce : line.boxCount}</td>
             </tr>

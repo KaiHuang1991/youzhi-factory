@@ -285,6 +285,24 @@ export function ordersReadyForSales(
   return orders.filter((order) => orderFullyReady(order) && !orderHasPendingShip(order.id, outbounds));
 }
 
+/** 未完成订单：未取消，且尚未全部送货/结案 */
+export function isOrderUnfinished(order: SalesOrder) {
+  if (order.status === "cancelled") return false;
+  const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+  return !settled;
+}
+
+export function unfinishedOrders(orders: SalesOrder[]) {
+  return orders.filter(isOrderUnfinished);
+}
+
+export function productLabel(sku: string, name: string) {
+  const s = (sku || "").trim();
+  const n = (name || "").trim();
+  if (s && n && s !== n) return `${s} ${n}`;
+  return n || s;
+}
+
 export function orderReadyLabel(
   order: SalesOrder,
   outbounds: { orderId: string; status: string }[] = [],
