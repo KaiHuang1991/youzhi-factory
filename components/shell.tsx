@@ -258,8 +258,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const scheduleWaiting = state ? schedulePackagingBadge(state) : 0;
   const packOrdersWaiting = state ? packagingOrdersBadge(state) : 0;
   const openOrderCount = state ? unfinishedOrders(state.orders).length : 0;
-  // 销售单角标：业务看「未完成订单」；包装看「可分配/可包装」；管理员两者合计
-  const ordersBadge = role === "sales" ? openOrderCount : role === "packaging" ? packOrdersWaiting : role === "admin" ? openOrderCount + packOrdersWaiting : 0;
+  // 销售单角标：业务/仓库看「未完成订单」；包装看「可分配/可包装」；管理员两者合计
+  const ordersBadge =
+    role === "sales" || role === "warehouse"
+      ? openOrderCount
+      : role === "packaging"
+        ? packOrdersWaiting
+        : role === "admin"
+          ? openOrderCount + packOrdersWaiting
+          : 0;
 
   return (
     <Ctx.Provider value={value}>

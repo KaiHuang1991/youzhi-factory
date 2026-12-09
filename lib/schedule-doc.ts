@@ -1,3 +1,4 @@
+import { lineUncovered, openForOrderQty } from "./format";
 import { orderMissingBom, orderPartNeeds, orderReadyToPack, waitingPackOrders } from "./part-demand";
 import type { InboundTicket, Part, PartSchedule, Product, SalesOrder, StockRow, WorkOrder } from "./types";
 
@@ -73,6 +74,41 @@ function lineOrderBomNeed(
   return need;
 }
 
+/** 共用配件按订单行出现的成品顺序归账：先出现的款先占用已分配量 */
+export function issuedCoveredForProduct(
+  order: SalesOrder,
+  productId: string,
+  partId: string,
+  input: { products: Product[] },
+) {
+  let left = issuedOf(order, partId);
+  const seen = new Set<string>();
+  for (const line of order.lines) {
+    if (seen.has(line.productId)) continue;
+    seen.add(line.productId);
+    let need = 0;
+    for (const row of order.lines) {
+      if (row.productId !== line.productId) continue;
+      need += lineOrderBomNeed(row, input).get(partId) || 0;
+    }
+    const take = Math.min(need, left);
+    left -= take;
+    if (line.productId === productId) return take;
+  }
+  return 0;
+}
+
+function productBomNeed(order: SalesOrder, productId: string, input: { products: Product[] }) {
+  const need = new Map<string, number>();
+  for (const row of order.lines) {
+    if (row.productId !== productId) continue;
+    for (const [partId, qty] of lineOrderBomNeed(row, input)) {
+      need.set(partId, (need.get(partId) || 0) + qty);
+    }
+  }
+  return need;
+}
+
 /** 按成品分组：哪些款配件库存已够可先分配 */
 export function productsReadyToAllocate(
   order: SalesOrder,
@@ -87,19 +123,11 @@ export function productsReadyToAllocate(
     if (seen.has(line.productId)) continue;
     seen.add(line.productId);
     const group = order.lines.filter((item) => item.productId === line.productId);
-    const selected = new Set(group.map((item) => item.id));
-    const want = new Map<string, number>();
-    const otherNeed = new Map<string, number>();
-    for (const row of order.lines) {
-      const bom = lineOrderBomNeed(row, input);
-      const target = selected.has(row.id) ? want : otherNeed;
-      for (const [partId, qty] of bom) target.set(partId, (target.get(partId) || 0) + qty);
-    }
+    const want = productBomNeed(order, line.productId, input);
     const toIssue = new Map<string, number>();
     for (const [partId, need] of want) {
-      const issued = issuedOf(order, partId);
-      const issuedForSelected = Math.max(0, issued - (otherNeed.get(partId) || 0));
-      const gap = Math.max(0, need - issuedForSelected);
+      const covered = issuedCoveredForProduct(order, line.productId, partId, input);
+      const gap = Math.max(0, need - covered);
       if (gap > 0) toIssue.set(partId, gap);
     }
     if (![...toIssue.values()].some((qty) => qty > 0)) continue;
@@ -135,15 +163,39 @@ export function linePartsIssuedForProduce(
 ) {
   const product = input.products.find((item) => item.id === line.productId);
   if (product?.source === "buy") return true;
-  const bom = lineOrderBomNeed(line, input);
-  if (![...bom.values()].some((qty) => qty > 0)) return false;
-  for (const [partId, need] of bom) {
-    if (issuedOf(order, partId) < need) return false;
+  const want = productBomNeed(order, line.productId, input);
+  if (![...want.values()].some((qty) => qty > 0)) return false;
+  for (const [partId, need] of want) {
+    if (issuedCoveredForProduct(order, line.productId, partId, input) < need) return false;
   }
   return true;
 }
 
-/** 库存已够、可以立刻点「分配」的待处理订单（整单齐或至少一款齐） */
+/** 待排单，或已部分包装但仍有未排款、可继续分配的订单 */
+function ordersOpenForAllocate(orders: SalesOrder[], workOrders: WorkOrder[]) {
+  const seen = new Set<string>();
+  const list: SalesOrder[] = [];
+  for (const order of waitingPackOrders(orders)) {
+    seen.add(order.id);
+    list.push(order);
+  }
+  for (const order of orders) {
+    if (seen.has(order.id)) continue;
+    if (!["in_production", "ready_to_deliver", "production_done", "partial_delivered"].includes(order.status)) continue;
+    const deferred = order.lines.some(
+      (line) =>
+        line.qtyToProduce === 0 &&
+        line.qtyFromStock === 0 &&
+        lineUncovered(line, openForOrderQty(workOrders, order.id, line.id)) > 0,
+    );
+    if (!deferred) continue;
+    seen.add(order.id);
+    list.push(order);
+  }
+  return list;
+}
+
+/** 库存已够、可以立刻点「分配」的待处理订单（整单齐或至少一款齐；含部分包装后继续分其它款） */
 export function ordersReadyToAllocate(input: {
   orders: SalesOrder[];
   products: Product[];
@@ -151,7 +203,7 @@ export function ordersReadyToAllocate(input: {
   stocks: StockRow[];
   workOrders: WorkOrder[];
 }) {
-  return waitingPackOrders(input.orders).filter(
+  return ordersOpenForAllocate(input.orders, input.workOrders).filter(
     (order) => orderPartsComplete(order, input) || productsReadyToAllocate(order, input).length > 0,
   );
 }
@@ -182,7 +234,7 @@ export function schedulePackagingBadge(input: {
   return drafts + arrangeWaiting;
 }
 
-/** 侧栏「销售单」包装角标：可分配 / 可包装（配件已够或已领齐），不含还需一楼的缺单 */
+/** 侧栏「销售单」包装角标：待分配 / 还缺 / 可包装（与销售单页「待分配」看板一致） */
 export function packagingOrdersBadge(input: {
   orders: SalesOrder[];
   products: Product[];
@@ -190,16 +242,25 @@ export function packagingOrdersBadge(input: {
   stocks: StockRow[];
   workOrders: WorkOrder[];
 }) {
-  const ids = new Set(ordersReadyToAllocate(input).map((order) => order.id));
-  for (const order of waitingPackOrders(input.orders)) {
-    if (ids.has(order.id)) continue;
+  const ids = new Set<string>();
+  for (const order of ordersOpenForAllocate(input.orders, input.workOrders)) {
+    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
+    const hasUnallocated = needs.some((line) => issuedOf(order, line.partId) < line.qty);
+    if (hasUnallocated) {
+      ids.add(order.id);
+      continue;
+    }
     if (orderReadyToPack(order, input.products, input.parts, input.workOrders)) {
       ids.add(order.id);
       continue;
     }
-    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
-    if (needs.length > 0 && needs.every((line) => issuedOf(order, line.partId) >= line.qty)) ids.add(order.id);
-    else if (!needs.length && !orderMissingBom(order, input.products)) ids.add(order.id);
+    if (needs.length > 0 && needs.every((line) => issuedOf(order, line.partId) >= line.qty)) {
+      ids.add(order.id);
+      continue;
+    }
+    if (!needs.length && !orderMissingBom(order, input.products) && waitingPackOrders([order]).length > 0) {
+      ids.add(order.id);
+    }
   }
   return ids.size;
 }

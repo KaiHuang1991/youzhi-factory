@@ -1,4 +1,4 @@
-import type { OrderLine, OrderStatus, OutboundStatus, InboundStatus, Role, SalesOrder, WoStatus } from "./types";
+import type { OrderLine, OrderStatus, OutboundStatus, InboundStatus, Role, SalesOrder, StockRow, WoStatus } from "./types";
 
 export const COMPANY = "浙江佑智母婴用品有限公司";
 
@@ -294,6 +294,65 @@ export function isOrderUnfinished(order: SalesOrder) {
 
 export function unfinishedOrders(orders: SalesOrder[]) {
   return orders.filter(isOrderUnfinished);
+}
+
+/** 某成品仓公共可用箱数 */
+export function variantAvail(
+  stocks: StockRow[],
+  variantId: string,
+  warehouseId: string,
+) {
+  const row = stocks.find((item) => item.itemType === "variant" && item.itemId === variantId && item.warehouseId === warehouseId);
+  if (!row) return 0;
+  return Math.max(0, row.onHand - row.reserved);
+}
+
+export type VariantNeedHit = {
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  lineId: string;
+  color: string;
+  sku: string;
+  productName: string;
+  warehouseId: string;
+  need: number;
+  reservedRemaining: number;
+  orderPool: number;
+};
+
+/** 仍缺某品某仓成品的未完结订单行（可接收占用调度） */
+export function ordersNeedingVariant(
+  orders: SalesOrder[],
+  workOrders: { orderId: string; status: string; lines: { orderLineId: string; qtyForOrder: number }[] }[],
+  variantId: string,
+  warehouseId: string,
+  excludeLineId?: string,
+): VariantNeedHit[] {
+  const hits: VariantNeedHit[] = [];
+  for (const order of orders) {
+    if (!isOrderUnfinished(order)) continue;
+    for (const line of order.lines) {
+      if (line.variantId !== variantId || line.warehouseId !== warehouseId) continue;
+      if (excludeLineId && line.id === excludeLineId) continue;
+      const need = lineUncovered(line, openForOrderQty(workOrders, order.id, line.id));
+      if (need <= 0) continue;
+      hits.push({
+        orderId: order.id,
+        orderNo: order.orderNo,
+        customerName: order.customerName,
+        lineId: line.id,
+        color: line.color,
+        sku: line.sku,
+        productName: line.productName,
+        warehouseId: line.warehouseId,
+        need,
+        reservedRemaining: line.reservedRemaining,
+        orderPool: line.orderPool,
+      });
+    }
+  }
+  return hits.sort((a, b) => b.need - a.need || a.orderNo.localeCompare(b.orderNo));
 }
 
 export function productLabel(sku: string, name: string) {

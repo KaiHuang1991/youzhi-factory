@@ -51,23 +51,36 @@ function partLabel(part: Part) {
   return `${part.name}${part.spec ? ` ${part.spec}` : ""}`;
 }
 
+function normSku(value: string) {
+  return value.toLowerCase().replace(/[\s\-_/]/g, "");
+}
+
+function partBlob(part: Part) {
+  return `${part.name} ${part.sku} ${part.spec}`.toLowerCase();
+}
+
 function matchingParts(parts: Part[], query: string) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  const compact = normSku(q);
   const exact = parts.filter((part) => {
     const label = `${part.sku} ${part.name}${part.spec ? ` ${part.spec}` : ""}`.toLowerCase();
-    return part.sku.toLowerCase() === q || partLabel(part).toLowerCase() === q || label === q;
+    return part.sku.toLowerCase() === q || normSku(part.sku) === compact || partLabel(part).toLowerCase() === q || label === q;
   });
   if (exact.length > 0) return exact;
-  return parts.filter((part) => `${part.name} ${part.sku} ${part.spec}`.toLowerCase().includes(q));
+  return parts.filter((part) => {
+    const blob = partBlob(part);
+    return blob.includes(q) || (compact.length >= 3 && normSku(`${part.sku} ${part.name}`).includes(compact));
+  });
 }
 
 function families(parts: Part[], query: string) {
   const q = query.trim().toLowerCase();
+  const compact = normSku(q);
   const names = new Set<string>();
   for (const part of parts) {
-    const blob = `${part.name} ${part.sku} ${part.spec}`.toLowerCase();
-    if (!q || blob.includes(q)) names.add(part.name);
+    const blob = partBlob(part);
+    if (!q || blob.includes(q) || (compact.length >= 3 && normSku(`${part.sku} ${part.name}`).includes(compact))) names.add(part.name);
   }
   const groups: Part[][] = [];
   const seen = new Set<string>();
@@ -162,6 +175,9 @@ export function PartSearch({
                       >
                         <i className="color-dot" style={{ background: COLOR_DOT[item.spec] || "#98a2b3" }} />
                         {item.spec || "选用"}
+                        <span className="muted" style={{ marginLeft: 4 }}>
+                          {item.sku}
+                        </span>
                       </button>
                     ))}
                   </div>

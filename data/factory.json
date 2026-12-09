@@ -238,28 +238,6 @@
       "updatedAt": "2026-12-09T06:54:22.350Z"
     },
     {
-      "id": "p_bbb652864e76",
-      "name": "XS202611100004",
-      "sku": "XS202611100004",
-      "category": "未分类",
-      "warehouseId": "wh_fg",
-      "remark": "",
-      "tags": [],
-      "variants": [
-        {
-          "id": "v_f888eb723f6e",
-          "color": "混装",
-          "weight": 0,
-          "packQty": 72,
-          "outerSize": "",
-          "stockLower": 0,
-          "salePrice": 0,
-          "costPrice": 0
-        }
-      ],
-      "updatedAt": "2026-12-09T06:54:22.324Z"
-    },
-    {
       "id": "p_2572a3a45ae3",
       "name": "504水果牙胶B盒装",
       "sku": "504水果牙胶B盒装",
@@ -46315,8 +46293,8 @@
       "itemId": "v_ab_mix",
       "productId": "p_ab8005",
       "warehouseId": "wh_fg",
-      "onHand": 10,
-      "reserved": 1
+      "onHand": 9,
+      "reserved": 0
     },
     {
       "id": "s_pink",
@@ -46824,7 +46802,7 @@
       "itemId": "v_a18cba7c72c7",
       "productId": "p_cedf1b66dc1e",
       "warehouseId": "wh_fg",
-      "onHand": 5,
+      "onHand": 0,
       "reserved": 0
     },
     {
@@ -46833,7 +46811,7 @@
       "itemId": "v_dcbedcaad037",
       "productId": "p_02a553bb1af6",
       "warehouseId": "wh_fg",
-      "onHand": 5,
+      "onHand": 0,
       "reserved": 0
     },
     {
@@ -64432,15 +64410,6 @@
       "reserved": 0
     },
     {
-      "id": "s_ed0e6e6ec798",
-      "itemType": "variant",
-      "itemId": "v_f888eb723f6e",
-      "productId": "p_bbb652864e76",
-      "warehouseId": "wh_fg",
-      "onHand": 0,
-      "reserved": 0
-    },
-    {
       "id": "s_51c99709dbfe",
       "itemType": "variant",
       "itemId": "v_b6ce9e1bc3f9",
@@ -64499,7 +64468,7 @@
       "itemType": "part",
       "itemId": "pt_56e5f1bab3a6",
       "warehouseId": "wh_pt",
-      "onHand": 2840,
+      "onHand": 720,
       "reserved": 0
     },
     {
@@ -64507,7 +64476,7 @@
       "itemType": "part",
       "itemId": "part_sheet_026",
       "warehouseId": "wh_pt",
-      "onHand": 3560,
+      "onHand": 2800,
       "reserved": 0
     },
     {
@@ -64515,11 +64484,416 @@
       "itemType": "part",
       "itemId": "part_sheet_025",
       "warehouseId": "wh_pt",
-      "onHand": 4280,
+      "onHand": 2120,
       "reserved": 0
     }
   ],
   "orders": [
+    {
+      "id": "o_e19f8228daf5",
+      "orderNo": "YZ202612090004",
+      "customerId": "c_le",
+      "customerName": "乐嘉",
+      "contact": "韩先生 13800001111",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "orderDate": "2026-12-09",
+      "planDate": "",
+      "status": "partial_delivered",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-12-09T14:09:26.919Z",
+      "updatedAt": "2026-12-09T15:56:46.693Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 5,
+          "qtyToProduce": 5,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 10,
+          "producedQty": 10,
+          "receivedForOrder": 5,
+          "receivedExcess": 0,
+          "id": "l_d9b49edb77bd",
+          "productId": "p_02a553bb1af6",
+          "variantId": "v_dcbedcaad037",
+          "productName": "AB-16 150ml标口奶瓶",
+          "sku": "AB-16 150ml标口奶瓶",
+          "color": "混装",
+          "packQty": 72,
+          "boxCount": 10,
+          "unitPrice": 0,
+          "weight": 0,
+          "outerSize": "",
+          "warehouseId": "wh_fg"
+        },
+        {
+          "remark": "",
+          "qtyFromStock": 0,
+          "qtyToProduce": 0,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 0,
+          "producedQty": 15,
+          "receivedForOrder": 0,
+          "receivedExcess": 0,
+          "id": "l_544fd4bea5e9",
+          "productId": "p_cedf1b66dc1e",
+          "variantId": "v_a18cba7c72c7",
+          "productName": "AB-17 280ml标口奶瓶",
+          "sku": "AB-17 280ml标口奶瓶",
+          "color": "混装",
+          "packQty": 72,
+          "boxCount": 20,
+          "unitPrice": 0,
+          "weight": 0,
+          "outerSize": "",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "partIssues": [
+        {
+          "id": "pi_9b5ba8107413",
+          "partId": "pt_56e5f1bab3a6",
+          "sku": "PJ-152",
+          "name": "大小弧把手",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 720
+        },
+        {
+          "id": "pi_cd45deec655d",
+          "partId": "part_sheet_025",
+          "sku": "PJ-025",
+          "name": "001 防尘盖",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 720
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-09T15:56:46.693Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202612090005 确认 10 箱。已送 10/30 箱"
+        },
+        {
+          "at": "2026-12-09T15:56:19.369Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202612090005 申请 10 箱"
+        },
+        {
+          "at": "2026-12-09T15:51:06.579Z",
+          "actor": "黄佳萍",
+          "action": "再排单",
+          "detail": "增加的 20 箱提交给产品包装排单"
+        },
+        {
+          "at": "2026-12-09T15:04:58.998Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "将 AB-17 280ml标口奶瓶 混装 5 箱占用调给 YZ202612090003"
+        },
+        {
+          "at": "2026-12-09T14:58:26.082Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "从 YZ202612090003 接收 AB-17 280ml标口奶瓶 混装 4 箱占用"
+        },
+        {
+          "at": "2026-12-09T14:56:25.793Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "从 YZ202612090003 接收 AB-17 280ml标口奶瓶 混装 1 箱占用"
+        },
+        {
+          "at": "2026-12-09T14:42:22.470Z",
+          "actor": "陈仓管",
+          "action": "入库确认",
+          "detail": "RK202612090007：本单池 +5 箱，公共库存 +0 箱"
+        },
+        {
+          "at": "2026-12-09T14:41:55.595Z",
+          "actor": "林包装",
+          "action": "安排包装",
+          "detail": "混装：需求 10，占用 5，建议 5，实产 5，本单 5，超额 0；混装：本轮暂不包装（可等配件齐后再排）。配件已分配：大小弧把手 720个，001 防尘盖 720个。待入库 RK202612090007：混装 本单 5 箱 / 超额 0 箱"
+        },
+        {
+          "at": "2026-12-09T14:41:37.182Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 720个，001 防尘盖 720个"
+        },
+        {
+          "at": "2026-12-09T14:36:58.378Z",
+          "actor": "林包装",
+          "action": "撤回分配",
+          "detail": "配件退回：大小弧把手 720个，001 防尘盖 720个"
+        },
+        {
+          "at": "2026-12-09T14:29:50.202Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 720个，001 防尘盖 720个"
+        },
+        {
+          "at": "2026-12-09T14:27:39.116Z",
+          "actor": "林包装",
+          "action": "撤回分配",
+          "detail": "配件退回：大小弧把手 2160个，001 防尘盖 720个，001 防尘盖 1440个；已作废待确认包装入库 1 张"
+        },
+        {
+          "at": "2026-12-09T14:19:33.153Z",
+          "actor": "系统管理员",
+          "action": "安排包装",
+          "detail": "混装：需求 10，占用 5，建议 5，实产 5，本单 5，超额 0；混装：需求 20，占用 5，建议 15，实产 15，本单 15，超额 0。配件已分配：大小弧把手 2160个，001 防尘盖 720个，001 防尘盖 1440个。待入库 RK202612090006：混装 本单 5 箱 / 超额 0 箱；混装 本单 15 箱 / 超额 0 箱"
+        },
+        {
+          "at": "2026-12-09T14:12:19.347Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-17 280ml标口奶瓶 AB-17 280ml标口奶瓶：001 防尘盖 1440个"
+        },
+        {
+          "at": "2026-12-09T14:12:17.220Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 720个"
+        },
+        {
+          "at": "2026-12-09T14:11:26.209Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 720个"
+        },
+        {
+          "at": "2026-12-09T14:10:52.242Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 720个，001 防尘盖 720个"
+        },
+        {
+          "at": "2026-12-09T14:09:45.518Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-12-09T14:09:45.518Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-12-09T14:09:26.919Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-12-09T14:09:26.919Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-12-09T14:09:45.518Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-12-09T14:41:55.594Z",
+      "scheduleNote": "",
+      "partMakes": [],
+      "reschedule": true
+    },
+    {
+      "id": "o_20ea91a5fca4",
+      "orderNo": "YZ202612090003",
+      "customerId": "c_le",
+      "customerName": "乐嘉",
+      "contact": "韩先生 13800001111",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "orderDate": "2026-12-09",
+      "planDate": "",
+      "status": "fully_delivered",
+      "awaitingInbound": false,
+      "shortageNote": "",
+      "remark": "",
+      "creatorId": "u_sales",
+      "creatorName": "黄佳萍",
+      "createdAt": "2026-12-09T14:09:22.155Z",
+      "updatedAt": "2026-12-09T15:06:48.295Z",
+      "lines": [
+        {
+          "remark": "",
+          "qtyFromStock": 0,
+          "qtyToProduce": 20,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 20,
+          "producedQty": 20,
+          "receivedForOrder": 20,
+          "receivedExcess": 0,
+          "id": "l_b62b0de55216",
+          "productId": "p_02a553bb1af6",
+          "variantId": "v_dcbedcaad037",
+          "productName": "AB-16 150ml标口奶瓶",
+          "sku": "AB-16 150ml标口奶瓶",
+          "color": "混装",
+          "packQty": 72,
+          "boxCount": 20,
+          "unitPrice": 0,
+          "weight": 0,
+          "outerSize": "",
+          "warehouseId": "wh_fg"
+        },
+        {
+          "remark": "",
+          "qtyFromStock": 5,
+          "qtyToProduce": 25,
+          "reservedRemaining": 0,
+          "orderPool": 0,
+          "deliveredQty": 30,
+          "producedQty": 25,
+          "receivedForOrder": 25,
+          "receivedExcess": 0,
+          "id": "l_84ec98215126",
+          "productId": "p_cedf1b66dc1e",
+          "variantId": "v_a18cba7c72c7",
+          "productName": "AB-17 280ml标口奶瓶",
+          "sku": "AB-17 280ml标口奶瓶",
+          "color": "混装",
+          "packQty": 72,
+          "boxCount": 30,
+          "unitPrice": 0,
+          "weight": 0,
+          "outerSize": "",
+          "warehouseId": "wh_fg"
+        }
+      ],
+      "partIssues": [
+        {
+          "id": "pi_76447a6675f5",
+          "partId": "pt_56e5f1bab3a6",
+          "sku": "PJ-152",
+          "name": "大小弧把手",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 1440
+        },
+        {
+          "id": "pi_0ab518f27694",
+          "partId": "part_sheet_025",
+          "sku": "PJ-025",
+          "name": "001 防尘盖",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 1440
+        },
+        {
+          "id": "pi_cb08603e659c",
+          "partId": "pt_56e5f1bab3a6",
+          "sku": "PJ-152",
+          "name": "大小弧把手",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 2160
+        },
+        {
+          "id": "pi_b178598fa5d7",
+          "partId": "part_sheet_026",
+          "sku": "PJ-026",
+          "name": "001 防尘盖",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 2160
+        }
+      ],
+      "events": [
+        {
+          "at": "2026-12-09T15:06:48.295Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202612090004 确认 50 箱。已送 50/50 箱"
+        },
+        {
+          "at": "2026-12-09T15:06:26.989Z",
+          "actor": "黄佳萍",
+          "action": "申请发货",
+          "detail": "CK202612090004 申请 50 箱"
+        },
+        {
+          "at": "2026-12-09T15:04:58.998Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "从 YZ202612090004 接收 AB-17 280ml标口奶瓶 混装 5 箱占用"
+        },
+        {
+          "at": "2026-12-09T14:58:26.082Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "将 AB-17 280ml标口奶瓶 混装 4 箱占用调给 YZ202612090004"
+        },
+        {
+          "at": "2026-12-09T14:56:25.793Z",
+          "actor": "陈仓管",
+          "action": "占用调度",
+          "detail": "将 AB-17 280ml标口奶瓶 混装 1 箱占用调给 YZ202612090004"
+        },
+        {
+          "at": "2026-12-09T14:53:26.459Z",
+          "actor": "陈仓管",
+          "action": "入库确认",
+          "detail": "RK202612090009：本单池 +45 箱，公共库存 +0 箱。成品已全部备齐"
+        },
+        {
+          "at": "2026-12-09T14:51:11.718Z",
+          "actor": "林包装",
+          "action": "安排包装",
+          "detail": "混装：需求 20，占用 0，建议 20，实产 20，本单 20，超额 0；混装：需求 30，占用 5，建议 25，实产 25，本单 25，超额 0。配件已分配：大小弧把手 3600个，001 防尘盖 1440个，001 防尘盖 2160个。待入库 RK202612090009：混装 本单 20 箱 / 超额 0 箱；混装 本单 25 箱 / 超额 0 箱"
+        },
+        {
+          "at": "2026-12-09T14:50:04.172Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-17 280ml标口奶瓶 AB-17 280ml标口奶瓶：大小弧把手 2160个，001 防尘盖 2160个"
+        },
+        {
+          "at": "2026-12-09T14:49:09.976Z",
+          "actor": "林包装",
+          "action": "分配配件",
+          "detail": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶：大小弧把手 1440个，001 防尘盖 1440个"
+        },
+        {
+          "at": "2026-12-09T14:09:22.155Z",
+          "actor": "黄佳萍",
+          "action": "提交",
+          "detail": "提交给产品包装排单"
+        },
+        {
+          "at": "2026-12-09T14:09:22.155Z",
+          "actor": "黄佳萍",
+          "action": "保存",
+          "detail": "保存订单明细"
+        },
+        {
+          "at": "2026-12-09T14:09:22.155Z",
+          "actor": "黄佳萍",
+          "action": "创建",
+          "detail": "创建销售单"
+        }
+      ],
+      "submittedAt": "2026-12-09T14:09:22.155Z",
+      "rejectedReason": "",
+      "scheduleBy": "林包装",
+      "scheduleAt": "2026-12-09T14:51:11.717Z",
+      "scheduleNote": "",
+      "partMakes": []
+    },
     {
       "id": "o_32425a82dea7",
       "orderNo": "YZ202612090002",
@@ -64780,22 +65154,22 @@
       "address": "义乌市福田街道商贸城 B 区 12 栋",
       "orderDate": "2026-12-07",
       "planDate": "",
-      "status": "production_done",
+      "status": "fully_delivered",
       "awaitingInbound": false,
       "shortageNote": "",
       "remark": "",
       "creatorId": "u_sales",
       "creatorName": "黄佳萍",
       "createdAt": "2026-12-07T07:10:50.892Z",
-      "updatedAt": "2026-12-09T08:48:42.009Z",
+      "updatedAt": "2026-12-09T13:48:19.279Z",
       "lines": [
         {
           "remark": "",
           "qtyFromStock": 1,
           "qtyToProduce": 0,
-          "reservedRemaining": 1,
+          "reservedRemaining": 0,
           "orderPool": 0,
-          "deliveredQty": 0,
+          "deliveredQty": 1,
           "producedQty": 0,
           "receivedForOrder": 0,
           "receivedExcess": 0,
@@ -64817,8 +65191,8 @@
           "qtyFromStock": 0,
           "qtyToProduce": 1,
           "reservedRemaining": 0,
-          "orderPool": 1,
-          "deliveredQty": 0,
+          "orderPool": 0,
+          "deliveredQty": 1,
           "producedQty": 1,
           "receivedForOrder": 1,
           "receivedExcess": 0,
@@ -64840,8 +65214,8 @@
           "qtyFromStock": 0,
           "qtyToProduce": 1,
           "reservedRemaining": 0,
-          "orderPool": 1,
-          "deliveredQty": 0,
+          "orderPool": 0,
+          "deliveredQty": 1,
           "producedQty": 1,
           "receivedForOrder": 1,
           "receivedExcess": 0,
@@ -64898,6 +65272,12 @@
         }
       ],
       "events": [
+        {
+          "at": "2026-12-09T13:48:19.279Z",
+          "actor": "陈仓管",
+          "action": "出库送货",
+          "detail": "CK202612090003 确认 3 箱。已送 3/3 箱"
+        },
         {
           "at": "2026-12-09T08:48:42.009Z",
           "actor": "黄佳萍",
@@ -65527,6 +65907,38 @@
   ],
   "workOrders": [
     {
+      "id": "w_2ca5cf173d68",
+      "woNo": "SC202612090003",
+      "orderId": "",
+      "orderNo": "PD202612090003",
+      "scheduleId": "pd_8dc02cec8eb2",
+      "status": "completed",
+      "stocking": false,
+      "lines": [],
+      "createdAt": "2026-12-09T15:51:45.858Z",
+      "startedAt": "2026-12-09T15:51:45.858Z",
+      "startedBy": "周机修",
+      "completedAt": "2026-12-09T15:55:07.158Z",
+      "completedBy": "周机修",
+      "completeNote": "配件已全部入库"
+    },
+    {
+      "id": "w_cff144019d2e",
+      "woNo": "SC202612090002",
+      "orderId": "",
+      "orderNo": "PD202612090002",
+      "scheduleId": "pd_9acd5bf3e076",
+      "status": "completed",
+      "stocking": false,
+      "lines": [],
+      "createdAt": "2026-12-09T14:49:37.258Z",
+      "startedAt": "2026-12-09T14:49:37.258Z",
+      "startedBy": "周机修",
+      "completedAt": "2026-12-09T14:49:51.211Z",
+      "completedBy": "周机修",
+      "completeNote": "配件已全部入库"
+    },
+    {
       "id": "w_1b8e383ca5e4",
       "woNo": "SC202612090001",
       "orderId": "",
@@ -65624,6 +66036,242 @@
     }
   ],
   "inbounds": [
+    {
+      "id": "i_1f4cc3dcdcec",
+      "ticketNo": "RK202612090012",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202612090003",
+      "scheduleId": "pd_8dc02cec8eb2",
+      "woId": "w_2ca5cf173d68",
+      "woNo": "SC202612090003",
+      "lines": [
+        {
+          "id": "il_1de400897867",
+          "itemType": "part",
+          "itemId": "pt_56e5f1bab3a6",
+          "name": "PJ-152 大小弧把手",
+          "spec": "混色（粉色，蓝色，绿色混）",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 620,
+          "excessQty": 0,
+          "actualForOrder": 620,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T15:55:07.158Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-12-09T15:55:07.158Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_b8b77f768e22",
+      "ticketNo": "RK202612090011",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202612090003",
+      "scheduleId": "pd_8dc02cec8eb2",
+      "woId": "w_2ca5cf173d68",
+      "woNo": "SC202612090003",
+      "lines": [
+        {
+          "id": "il_f0cc852db504",
+          "itemType": "part",
+          "itemId": "pt_56e5f1bab3a6",
+          "name": "PJ-152 大小弧把手",
+          "spec": "混色（粉色，蓝色，绿色混）",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 100,
+          "excessQty": 0,
+          "actualForOrder": 100,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T15:54:47.749Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-12-09T15:54:47.749Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_c6466915916b",
+      "ticketNo": "RK202612090010",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202612090003",
+      "scheduleId": "pd_8dc02cec8eb2",
+      "woId": "w_2ca5cf173d68",
+      "woNo": "SC202612090003",
+      "lines": [
+        {
+          "id": "il_8cf396d31be9",
+          "itemType": "part",
+          "itemId": "part_sheet_026",
+          "name": "PJ-026 001 防尘盖",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 1400,
+          "excessQty": 0,
+          "actualForOrder": 1400,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T15:51:59.065Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-12-09T15:51:59.065Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_6c7c2518863e",
+      "ticketNo": "RK202612090009",
+      "source": "pack",
+      "status": "confirmed",
+      "orderId": "o_20ea91a5fca4",
+      "orderNo": "YZ202612090003",
+      "lines": [
+        {
+          "id": "il_387514a2724b",
+          "itemType": "variant",
+          "itemId": "v_dcbedcaad037",
+          "productId": "p_02a553bb1af6",
+          "name": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 20,
+          "excessQty": 0,
+          "orderLineId": "l_b62b0de55216",
+          "actualForOrder": 20,
+          "actualExcess": 0
+        },
+        {
+          "id": "il_21989f38faed",
+          "itemType": "variant",
+          "itemId": "v_a18cba7c72c7",
+          "productId": "p_cedf1b66dc1e",
+          "name": "AB-17 280ml标口奶瓶 AB-17 280ml标口奶瓶",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 25,
+          "excessQty": 0,
+          "orderLineId": "l_84ec98215126",
+          "actualForOrder": 25,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T14:51:11.718Z",
+      "createdBy": "林包装",
+      "confirmedAt": "2026-12-09T14:53:26.459Z",
+      "confirmedBy": "陈仓管",
+      "reason": ""
+    },
+    {
+      "id": "i_3aae41ce155c",
+      "ticketNo": "RK202612090008",
+      "source": "part",
+      "status": "confirmed",
+      "orderNo": "PD202612090002",
+      "scheduleId": "pd_9acd5bf3e076",
+      "woId": "w_cff144019d2e",
+      "woNo": "SC202612090002",
+      "lines": [
+        {
+          "id": "il_1620a426e448",
+          "itemType": "part",
+          "itemId": "pt_56e5f1bab3a6",
+          "name": "PJ-152 大小弧把手",
+          "spec": "混色（粉色，蓝色，绿色混）",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "forOrderQty": 1480,
+          "excessQty": 0,
+          "actualForOrder": 1480,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T14:49:51.210Z",
+      "createdBy": "周机修",
+      "confirmedAt": "2026-12-09T14:49:51.210Z",
+      "confirmedBy": "周机修",
+      "reason": ""
+    },
+    {
+      "id": "i_cd833e793134",
+      "ticketNo": "RK202612090007",
+      "source": "pack",
+      "status": "confirmed",
+      "orderId": "o_e19f8228daf5",
+      "orderNo": "YZ202612090004",
+      "lines": [
+        {
+          "id": "il_5895162c303f",
+          "itemType": "variant",
+          "itemId": "v_dcbedcaad037",
+          "productId": "p_02a553bb1af6",
+          "name": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 5,
+          "excessQty": 0,
+          "orderLineId": "l_d9b49edb77bd",
+          "actualForOrder": 5,
+          "actualExcess": 0
+        }
+      ],
+      "createdAt": "2026-12-09T14:41:55.595Z",
+      "createdBy": "林包装",
+      "confirmedAt": "2026-12-09T14:42:22.470Z",
+      "confirmedBy": "陈仓管",
+      "reason": ""
+    },
+    {
+      "id": "i_0089dec2dbfe",
+      "ticketNo": "RK202612090006",
+      "source": "pack",
+      "status": "rejected",
+      "orderId": "o_e19f8228daf5",
+      "orderNo": "YZ202612090004",
+      "lines": [
+        {
+          "id": "il_265cb84f631f",
+          "itemType": "variant",
+          "itemId": "v_dcbedcaad037",
+          "productId": "p_02a553bb1af6",
+          "name": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 5,
+          "excessQty": 0,
+          "orderLineId": "l_d9b49edb77bd"
+        },
+        {
+          "id": "il_52af8ad90b85",
+          "itemType": "variant",
+          "itemId": "v_a18cba7c72c7",
+          "productId": "p_cedf1b66dc1e",
+          "name": "AB-17 280ml标口奶瓶 AB-17 280ml标口奶瓶",
+          "spec": "混装",
+          "unit": "箱",
+          "warehouseId": "wh_fg",
+          "forOrderQty": 15,
+          "excessQty": 0,
+          "orderLineId": "l_544fd4bea5e9"
+        }
+      ],
+      "createdAt": "2026-12-09T14:19:33.153Z",
+      "createdBy": "系统管理员",
+      "reason": "撤回配件分配",
+      "confirmedAt": "2026-12-09T14:27:39.115Z",
+      "confirmedBy": "林包装"
+    },
     {
       "id": "i_d3fa97cba160",
       "ticketNo": "RK202612090005",
@@ -66388,13 +67036,79 @@
   ],
   "outbounds": [
     {
+      "id": "ck_a05213e0bfce",
+      "ticketNo": "CK202612090005",
+      "orderId": "o_e19f8228daf5",
+      "orderNo": "YZ202612090004",
+      "customerName": "乐嘉",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_59acf58009a6",
+          "orderLineId": "l_d9b49edb77bd",
+          "name": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 10,
+          "fromReserved": 5,
+          "fromPool": 5
+        }
+      ],
+      "requestedAt": "2026-12-09T15:56:19.369Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-12-09T15:56:46.693Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    },
+    {
+      "id": "ck_a822bd66e718",
+      "ticketNo": "CK202612090004",
+      "orderId": "o_20ea91a5fca4",
+      "orderNo": "YZ202612090003",
+      "customerName": "乐嘉",
+      "address": "浙江省金华市义乌市稠江街道某某路 88 号。收货时间：上午 9:00–下午 17:00。联系人：韩先生。",
+      "status": "shipped",
+      "note": "",
+      "lines": [
+        {
+          "id": "cl_5b73dea4a01b",
+          "orderLineId": "l_b62b0de55216",
+          "name": "AB-16 150ml标口奶瓶 AB-16 150ml标口奶瓶",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 20,
+          "fromReserved": 0,
+          "fromPool": 20
+        },
+        {
+          "id": "cl_a2ce7ca74970",
+          "orderLineId": "l_84ec98215126",
+          "name": "AB-17 280ml标口奶瓶 AB-17 280ml标口奶瓶",
+          "color": "混装",
+          "unit": "箱",
+          "qty": 30,
+          "fromReserved": 5,
+          "fromPool": 25
+        }
+      ],
+      "requestedAt": "2026-12-09T15:06:26.989Z",
+      "requestedBy": "u_sales",
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-12-09T15:06:48.295Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
+    },
+    {
       "id": "ck_acd41bfd9496",
       "ticketNo": "CK202612090003",
       "orderId": "o_c919a29df845",
       "orderNo": "YZ202612070001",
       "customerName": "蔡合成",
       "address": "义乌市福田街道商贸城 B 区 12 栋",
-      "status": "requested",
+      "status": "shipped",
       "note": "",
       "lines": [
         {
@@ -66403,7 +67117,9 @@
           "name": "AB-8005 大扣宽口奶瓶3件套",
           "color": "混装",
           "unit": "箱",
-          "qty": 1
+          "qty": 1,
+          "fromReserved": 1,
+          "fromPool": 0
         },
         {
           "id": "cl_ef7a953eaa7e",
@@ -66411,7 +67127,9 @@
           "name": "BL-240 宽口玻璃奶瓶 240ml",
           "color": "透明",
           "unit": "箱",
-          "qty": 1
+          "qty": 1,
+          "fromReserved": 0,
+          "fromPool": 1
         },
         {
           "id": "cl_969e6fa0418a",
@@ -66419,12 +67137,17 @@
           "name": "ST-300 重力球吸管学饮杯",
           "color": "黄色",
           "unit": "箱",
-          "qty": 1
+          "qty": 1,
+          "fromReserved": 0,
+          "fromPool": 1
         }
       ],
       "requestedAt": "2026-12-09T08:48:42.009Z",
       "requestedBy": "u_sales",
-      "requestedByName": "黄佳萍"
+      "requestedByName": "黄佳萍",
+      "confirmedAt": "2026-12-09T13:48:19.279Z",
+      "confirmedBy": "u_wh",
+      "confirmedByName": "陈仓管"
     },
     {
       "id": "ck_c11ef14ff358",
@@ -66626,6 +67349,636 @@
     }
   ],
   "ledger": [
+    {
+      "id": "g_1956aedebb4d",
+      "at": "2026-12-09T15:56:46.692Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202612090005",
+      "actor": "陈仓管",
+      "note": "CK202612090005 本单池出库 混装 5 箱"
+    },
+    {
+      "id": "g_776871ff141a",
+      "at": "2026-12-09T15:56:46.692Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -5,
+      "deltaReserved": -5,
+      "refType": "outbound",
+      "refId": "CK202612090005",
+      "actor": "陈仓管",
+      "note": "CK202612090005 核销占用 混装 5 箱"
+    },
+    {
+      "id": "g_ee8c4f147347",
+      "at": "2026-12-09T15:55:07.158Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 620,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_1f4cc3dcdcec",
+      "actor": "周机修",
+      "note": "RK202612090012 配件入库 大小弧把手 +620个"
+    },
+    {
+      "id": "g_059a4f60c5fa",
+      "at": "2026-12-09T15:54:47.749Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 100,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_b8b77f768e22",
+      "actor": "周机修",
+      "note": "RK202612090011 配件入库 大小弧把手 +100个"
+    },
+    {
+      "id": "g_14ad0bf036b6",
+      "at": "2026-12-09T15:51:59.065Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_026",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1400,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_c6466915916b",
+      "actor": "周机修",
+      "note": "RK202612090010 配件入库 001 防尘盖 +1400个"
+    },
+    {
+      "id": "g_e17dca9bb409",
+      "at": "2026-12-09T15:06:48.294Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202612090004",
+      "actor": "陈仓管",
+      "note": "CK202612090004 本单池出库 混装 25 箱"
+    },
+    {
+      "id": "g_3e973c6955cb",
+      "at": "2026-12-09T15:06:48.294Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -5,
+      "deltaReserved": -5,
+      "refType": "outbound",
+      "refId": "CK202612090004",
+      "actor": "陈仓管",
+      "note": "CK202612090004 核销占用 混装 5 箱"
+    },
+    {
+      "id": "g_5c07ae3ac7ee",
+      "at": "2026-12-09T15:06:48.294Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202612090004",
+      "actor": "陈仓管",
+      "note": "CK202612090004 本单池出库 混装 20 箱"
+    },
+    {
+      "id": "g_9c52461f2511",
+      "at": "2026-12-09T15:04:58.998Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "陈仓管",
+      "note": "YZ202612090003 接收占用 混装 +5 箱 ← YZ202612090004（合计占用不变）"
+    },
+    {
+      "id": "g_d708e0b8a215",
+      "at": "2026-12-09T15:04:58.997Z",
+      "type": "release",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "陈仓管",
+      "note": "YZ202612090004 调度占用 混装 -5 箱 → YZ202612090003（合计占用不变）"
+    },
+    {
+      "id": "g_ad4a795ce3dd",
+      "at": "2026-12-09T14:58:26.082Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "陈仓管",
+      "note": "YZ202612090004 接收占用 混装 +4 箱 ← YZ202612090003（合计占用不变）"
+    },
+    {
+      "id": "g_57d77226fac5",
+      "at": "2026-12-09T14:58:26.081Z",
+      "type": "release",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "陈仓管",
+      "note": "YZ202612090003 调度占用 混装 -4 箱 → YZ202612090004（合计占用不变）"
+    },
+    {
+      "id": "g_715a9468bfaa",
+      "at": "2026-12-09T14:56:25.793Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "陈仓管",
+      "note": "YZ202612090004 接收占用 混装 +1 箱 ← YZ202612090003（合计占用不变）"
+    },
+    {
+      "id": "g_93b8e779f533",
+      "at": "2026-12-09T14:56:25.793Z",
+      "type": "release",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "陈仓管",
+      "note": "YZ202612090003 调度占用 混装 -1 箱 → YZ202612090004（合计占用不变）"
+    },
+    {
+      "id": "g_4e33d725552f",
+      "at": "2026-12-09T14:53:26.459Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_6c7c2518863e",
+      "actor": "陈仓管",
+      "note": "RK202612090009 本单可出货池 +25 箱（混装，不进公共库存）"
+    },
+    {
+      "id": "g_5ad72b6b1548",
+      "at": "2026-12-09T14:53:26.459Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_6c7c2518863e",
+      "actor": "陈仓管",
+      "note": "RK202612090009 本单可出货池 +20 箱（混装，不进公共库存）"
+    },
+    {
+      "id": "g_3012daa27e69",
+      "at": "2026-12-09T14:51:11.717Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 5,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "林包装",
+      "note": "YZ202612090003 排单占用 混装 5 箱"
+    },
+    {
+      "id": "g_817866fb9ad1",
+      "at": "2026-12-09T14:50:04.172Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_026",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -2160,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "林包装",
+      "note": "YZ202612090003 分配出库 001 防尘盖 2160个"
+    },
+    {
+      "id": "g_cd21187fc1f5",
+      "at": "2026-12-09T14:50:04.172Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -2160,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "林包装",
+      "note": "YZ202612090003 分配出库 大小弧把手 2160个"
+    },
+    {
+      "id": "g_f089df13a308",
+      "at": "2026-12-09T14:49:51.211Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1480,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_3aae41ce155c",
+      "actor": "周机修",
+      "note": "RK202612090008 配件入库 大小弧把手 +1480个"
+    },
+    {
+      "id": "g_3c5a0f01a5e2",
+      "at": "2026-12-09T14:49:09.976Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1440,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "林包装",
+      "note": "YZ202612090003 分配出库 001 防尘盖 1440个"
+    },
+    {
+      "id": "g_23cd37c81c48",
+      "at": "2026-12-09T14:49:09.976Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1440,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_20ea91a5fca4",
+      "actor": "林包装",
+      "note": "YZ202612090003 分配出库 大小弧把手 1440个"
+    },
+    {
+      "id": "g_52dc730a700e",
+      "at": "2026-12-09T14:42:22.470Z",
+      "type": "inbound",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "inbound",
+      "refId": "i_cd833e793134",
+      "actor": "陈仓管",
+      "note": "RK202612090007 本单可出货池 +5 箱（混装，不进公共库存）"
+    },
+    {
+      "id": "g_4cffd78dca9f",
+      "at": "2026-12-09T14:41:55.594Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 5,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 排单占用 混装 5 箱"
+    },
+    {
+      "id": "g_2a89deb9984d",
+      "at": "2026-12-09T14:41:37.182Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 001 防尘盖 720个"
+    },
+    {
+      "id": "g_9940cae7910b",
+      "at": "2026-12-09T14:41:37.182Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 大小弧把手 720个"
+    },
+    {
+      "id": "g_3c3e0d067600",
+      "at": "2026-12-09T14:36:58.378Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，配件退回 001 防尘盖 720个"
+    },
+    {
+      "id": "g_565eaa25a8de",
+      "at": "2026-12-09T14:36:58.378Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，配件退回 大小弧把手 720个"
+    },
+    {
+      "id": "g_f8a2c1abf131",
+      "at": "2026-12-09T14:29:50.202Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 001 防尘盖 720个"
+    },
+    {
+      "id": "g_96e666d780a2",
+      "at": "2026-12-09T14:29:50.202Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 大小弧把手 720个"
+    },
+    {
+      "id": "g_a4d4527e48a0",
+      "at": "2026-12-09T14:27:39.116Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_026",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 1440,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，配件退回 001 防尘盖 1440个"
+    },
+    {
+      "id": "g_2f9006acc5cc",
+      "at": "2026-12-09T14:27:39.116Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，配件退回 001 防尘盖 720个"
+    },
+    {
+      "id": "g_b6840dba4537",
+      "at": "2026-12-09T14:27:39.116Z",
+      "type": "inbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": 2160,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，配件退回 大小弧把手 2160个"
+    },
+    {
+      "id": "g_363624286772",
+      "at": "2026-12-09T14:27:39.116Z",
+      "type": "release",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": -5,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，释放 混装 占用 5 箱"
+    },
+    {
+      "id": "g_51af30187c80",
+      "at": "2026-12-09T14:27:39.116Z",
+      "type": "release",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": -5,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 撤回分配，释放 混装 占用 5 箱"
+    },
+    {
+      "id": "g_776a23a91c75",
+      "at": "2026-12-09T14:19:33.152Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_a18cba7c72c7",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 5,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "系统管理员",
+      "note": "YZ202612090004 排单占用 混装 5 箱"
+    },
+    {
+      "id": "g_62f1e295f49c",
+      "at": "2026-12-09T14:19:33.152Z",
+      "type": "reserve",
+      "itemType": "variant",
+      "itemId": "v_dcbedcaad037",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 5,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "系统管理员",
+      "note": "YZ202612090004 排单占用 混装 5 箱"
+    },
+    {
+      "id": "g_147dcba22e7e",
+      "at": "2026-12-09T14:12:19.347Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_026",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -1440,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 001 防尘盖 1440个"
+    },
+    {
+      "id": "g_90abbf59a47f",
+      "at": "2026-12-09T14:12:17.220Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 大小弧把手 720个"
+    },
+    {
+      "id": "g_9246e6615116",
+      "at": "2026-12-09T14:11:26.209Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 大小弧把手 720个"
+    },
+    {
+      "id": "g_3632a2d4ad4e",
+      "at": "2026-12-09T14:10:52.242Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "part_sheet_025",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 001 防尘盖 720个"
+    },
+    {
+      "id": "g_a626471b9e93",
+      "at": "2026-12-09T14:10:52.242Z",
+      "type": "outbound",
+      "itemType": "part",
+      "itemId": "pt_56e5f1bab3a6",
+      "warehouseId": "wh_pt",
+      "deltaOnHand": -720,
+      "deltaReserved": 0,
+      "refType": "order",
+      "refId": "o_e19f8228daf5",
+      "actor": "林包装",
+      "note": "YZ202612090004 分配出库 大小弧把手 720个"
+    },
+    {
+      "id": "g_7a6ff6478c3a",
+      "at": "2026-12-09T13:48:19.279Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_st_yellow",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202612090003",
+      "actor": "陈仓管",
+      "note": "CK202612090003 本单池出库 黄色 1 箱"
+    },
+    {
+      "id": "g_be9c27b37928",
+      "at": "2026-12-09T13:48:19.279Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_bl_clear",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": 0,
+      "deltaReserved": 0,
+      "refType": "outbound",
+      "refId": "CK202612090003",
+      "actor": "陈仓管",
+      "note": "CK202612090003 本单池出库 透明 1 箱"
+    },
+    {
+      "id": "g_c04b2e5c05f8",
+      "at": "2026-12-09T13:48:19.279Z",
+      "type": "outbound",
+      "itemType": "variant",
+      "itemId": "v_ab_mix",
+      "warehouseId": "wh_fg",
+      "deltaOnHand": -1,
+      "deltaReserved": -1,
+      "refType": "outbound",
+      "refId": "CK202612090003",
+      "actor": "陈仓管",
+      "note": "CK202612090003 核销占用 混装 1 箱"
+    },
     {
       "id": "g_07153fe89f64",
       "at": "2026-12-09T08:42:30.593Z",
@@ -67581,6 +68934,348 @@
   ],
   "notifications": [
     {
+      "id": "n_286a99813f7f",
+      "roles": [
+        "sales",
+        "warehouse"
+      ],
+      "title": "已送货",
+      "body": "YZ202612090004 仓库已出库 10 箱。已送 10/30 箱。",
+      "href": "/orders/o_e19f8228daf5",
+      "createdAt": "2026-12-09T15:56:46.693Z",
+      "readBy": []
+    },
+    {
+      "id": "n_d33b9528ae75",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202612090004 乐嘉 申请送货 10 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-12-09T15:56:19.369Z",
+      "readBy": []
+    },
+    {
+      "id": "n_55b9e4d68be9",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "入库完成",
+      "body": "SC202612090003（PD202612090003）配件已全部入库。",
+      "href": "/production/finished",
+      "createdAt": "2026-12-09T15:55:07.158Z",
+      "readBy": []
+    },
+    {
+      "id": "n_e94797d89738",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 大小弧把手 620个，单号 RK202612090012。",
+      "href": "/parts/stock",
+      "createdAt": "2026-12-09T15:55:07.158Z",
+      "readBy": []
+    },
+    {
+      "id": "n_3acc46bce01c",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 大小弧把手 100个，单号 RK202612090011。",
+      "href": "/parts/stock",
+      "createdAt": "2026-12-09T15:54:47.749Z",
+      "readBy": []
+    },
+    {
+      "id": "n_f54ea1839583",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 001 防尘盖 1400个，单号 RK202612090010。",
+      "href": "/parts/stock",
+      "createdAt": "2026-12-09T15:51:59.065Z",
+      "readBy": []
+    },
+    {
+      "id": "n_2be55d576537",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "待入库",
+      "body": "SC202612090003（PD202612090003）一楼已确认，请填写配件入库：001 防尘盖 40个，大小弧把手 720个。",
+      "href": "/production/inbound",
+      "createdAt": "2026-12-09T15:51:45.858Z",
+      "readBy": []
+    },
+    {
+      "id": "n_21e48cbae1ef",
+      "roles": [
+        "machine"
+      ],
+      "title": "待生产",
+      "body": "PD202612090003 已排单：001 防尘盖 40个，大小弧把手 720个。请一楼确认后入库。",
+      "href": "/production/queue",
+      "createdAt": "2026-12-09T15:51:33.896Z",
+      "readBy": []
+    },
+    {
+      "id": "n_12e4891a5d7a",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "再排单",
+      "body": "YZ202612090004 乐嘉 增加了 20 箱，请产品包装再排单。",
+      "href": "/orders/o_e19f8228daf5#schedule",
+      "createdAt": "2026-12-09T15:51:06.579Z",
+      "readBy": []
+    },
+    {
+      "id": "n_5b992ad8ae92",
+      "roles": [
+        "sales",
+        "warehouse"
+      ],
+      "title": "已送货",
+      "body": "YZ202612090003 仓库已出库 50 箱。已送 50/50 箱。",
+      "href": "/orders/o_20ea91a5fca4",
+      "createdAt": "2026-12-09T15:06:48.295Z",
+      "readBy": []
+    },
+    {
+      "id": "n_56a6d2a55179",
+      "roles": [
+        "warehouse"
+      ],
+      "title": "发货申请",
+      "body": "YZ202612090003 乐嘉 申请送货 50 箱，请仓库确认。",
+      "href": "/warehouse/outbound",
+      "createdAt": "2026-12-09T15:06:26.989Z",
+      "readBy": []
+    },
+    {
+      "id": "n_687b90c13991",
+      "roles": [
+        "sales",
+        "warehouse",
+        "packaging"
+      ],
+      "title": "占用已调度",
+      "body": "陈仓管：YZ202612090004 → YZ202612090003，AB-17 280ml标口奶瓶 混装 5 箱。",
+      "href": "/warehouse/reservations",
+      "createdAt": "2026-12-09T15:04:58.998Z",
+      "readBy": []
+    },
+    {
+      "id": "n_e0690a9cf6e5",
+      "roles": [
+        "sales",
+        "warehouse",
+        "packaging"
+      ],
+      "title": "占用已调度",
+      "body": "陈仓管：YZ202612090003 → YZ202612090004，AB-17 280ml标口奶瓶 混装 4 箱。",
+      "href": "/warehouse/reservations",
+      "createdAt": "2026-12-09T14:58:26.082Z",
+      "readBy": []
+    },
+    {
+      "id": "n_81ed27ae0b74",
+      "roles": [
+        "sales",
+        "warehouse",
+        "packaging"
+      ],
+      "title": "占用已调度",
+      "body": "陈仓管：YZ202612090003 → YZ202612090004，AB-17 280ml标口奶瓶 混装 1 箱。",
+      "href": "/warehouse/reservations",
+      "createdAt": "2026-12-09T14:56:25.793Z",
+      "readBy": []
+    },
+    {
+      "id": "n_4dc024119f50",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine"
+      ],
+      "title": "订单已备齐",
+      "body": "YZ202612090003 仓库已确认 RK202612090009，成品全部备齐，可申请出库。本单可出货 45 箱。",
+      "href": "/orders/o_20ea91a5fca4",
+      "createdAt": "2026-12-09T14:53:26.459Z",
+      "readBy": []
+    },
+    {
+      "id": "n_64fa7ca1794d",
+      "roles": [
+        "warehouse",
+        "packaging",
+        "sales"
+      ],
+      "title": "待入库",
+      "body": "YZ202612090003 三楼已安排包装，请仓库确认入库。混装 本单 20 箱 / 超额 0 箱；混装 本单 25 箱 / 超额 0 箱",
+      "href": "/warehouse/inbound/i_6c7c2518863e",
+      "createdAt": "2026-12-09T14:51:11.718Z",
+      "readBy": []
+    },
+    {
+      "id": "n_6e5b90b6b5c2",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "入库完成",
+      "body": "SC202612090002（PD202612090002）配件已全部入库。",
+      "href": "/production/finished",
+      "createdAt": "2026-12-09T14:49:51.211Z",
+      "readBy": []
+    },
+    {
+      "id": "n_413d36a6066b",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "配件入库",
+      "body": "周机修 入库 大小弧把手 1480个，单号 RK202612090008。",
+      "href": "/parts/stock",
+      "createdAt": "2026-12-09T14:49:51.211Z",
+      "readBy": []
+    },
+    {
+      "id": "n_5f56b37737f4",
+      "roles": [
+        "machine",
+        "packaging"
+      ],
+      "title": "待入库",
+      "body": "SC202612090002（PD202612090002）一楼已确认，请填写配件入库：大小弧把手 1480个。",
+      "href": "/production/inbound",
+      "createdAt": "2026-12-09T14:49:37.258Z",
+      "readBy": []
+    },
+    {
+      "id": "n_8d20383851c6",
+      "roles": [
+        "machine"
+      ],
+      "title": "待生产",
+      "body": "PD202612090002 已排单：大小弧把手 1480个。请一楼确认后入库。",
+      "href": "/production/queue",
+      "createdAt": "2026-12-09T14:49:20.657Z",
+      "readBy": []
+    },
+    {
+      "id": "n_13a6c4a88566",
+      "roles": [
+        "sales",
+        "packaging",
+        "machine"
+      ],
+      "title": "入库完成",
+      "body": "YZ202612090004 已确认 RK202612090007。本单可出货 5 箱，超额进入公共库存 0 箱。",
+      "href": "/orders/o_e19f8228daf5",
+      "createdAt": "2026-12-09T14:42:22.470Z",
+      "readBy": []
+    },
+    {
+      "id": "n_3530a6ba7305",
+      "roles": [
+        "warehouse",
+        "packaging",
+        "sales"
+      ],
+      "title": "待入库",
+      "body": "YZ202612090004 三楼已安排包装，请仓库确认入库。混装 本单 5 箱 / 超额 0 箱",
+      "href": "/warehouse/inbound/i_cd833e793134",
+      "createdAt": "2026-12-09T14:41:55.595Z",
+      "readBy": []
+    },
+    {
+      "id": "n_410689078ece",
+      "roles": [
+        "packaging",
+        "warehouse"
+      ],
+      "title": "撤回分配",
+      "body": "YZ202612090004 已撤回配件分配，可重新分配后再安排包装。",
+      "href": "/orders/o_e19f8228daf5",
+      "createdAt": "2026-12-09T14:36:58.378Z",
+      "readBy": []
+    },
+    {
+      "id": "n_437d60050c42",
+      "roles": [
+        "packaging",
+        "warehouse"
+      ],
+      "title": "撤回分配",
+      "body": "YZ202612090004 已撤回配件分配，可重新分配后再安排包装。",
+      "href": "/orders/o_e19f8228daf5",
+      "createdAt": "2026-12-09T14:27:39.116Z",
+      "readBy": []
+    },
+    {
+      "id": "n_2c1ffec2093c",
+      "roles": [
+        "warehouse",
+        "packaging",
+        "sales"
+      ],
+      "title": "待入库",
+      "body": "YZ202612090004 三楼已安排包装，请仓库确认入库。混装 本单 5 箱 / 超额 0 箱；混装 本单 15 箱 / 超额 0 箱",
+      "href": "/warehouse/inbound/i_0089dec2dbfe",
+      "createdAt": "2026-12-09T14:19:33.153Z",
+      "readBy": []
+    },
+    {
+      "id": "n_720fcfbd52ae",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202612090004 乐嘉 已提交，请产品包装排单。",
+      "href": "/orders/o_e19f8228daf5",
+      "createdAt": "2026-12-09T14:09:45.518Z",
+      "readBy": []
+    },
+    {
+      "id": "n_aa97be96f519",
+      "roles": [
+        "packaging",
+        "sales"
+      ],
+      "title": "待排单",
+      "body": "YZ202612090003 乐嘉 已提交，请产品包装排单。",
+      "href": "/orders/o_20ea91a5fca4",
+      "createdAt": "2026-12-09T14:09:22.155Z",
+      "readBy": []
+    },
+    {
+      "id": "n_e9d824fa34a9",
+      "roles": [
+        "sales",
+        "warehouse"
+      ],
+      "title": "已送货",
+      "body": "YZ202612070001 仓库已出库 3 箱。已送 3/3 箱。",
+      "href": "/orders/o_c919a29df845",
+      "createdAt": "2026-12-09T13:48:19.279Z",
+      "readBy": [
+        "u_wh"
+      ]
+    },
+    {
       "id": "n_56300787c661",
       "roles": [
         "warehouse"
@@ -67589,7 +69284,9 @@
       "body": "YZ202612070001 蔡合成 申请送货 3 箱，请仓库确认。",
       "href": "/warehouse/outbound",
       "createdAt": "2026-12-09T08:48:42.009Z",
-      "readBy": []
+      "readBy": [
+        "u_wh"
+      ]
     },
     {
       "id": "n_4c5f35c6764f",
@@ -68622,13 +70319,13 @@
       "20261124": 1,
       "20261205": 1,
       "20261207": 1,
-      "20261209": 2
+      "20261209": 4
     },
     "SC": {
       "20261117": 1,
       "20261119": 7,
       "20261205": 2,
-      "20261209": 1
+      "20261209": 3
     },
     "RK": {
       "20261117": 26,
@@ -68636,23 +70333,81 @@
       "20261119": 11,
       "20261205": 12,
       "20261207": 1,
-      "20261209": 5
+      "20261209": 12
     },
     "CK": {
       "20261117": 1,
       "20261118": 2,
       "20261119": 3,
       "20261205": 2,
-      "20261209": 3
+      "20261209": 5
     },
     "PD": {
       "20261119": 4,
       "20261124": 1,
       "20261203": 1,
-      "20261209": 1
+      "20261209": 3
     }
   },
   "schedules": [
+    {
+      "id": "pd_8dc02cec8eb2",
+      "scheduleNo": "PD202612090003",
+      "scheduleDate": "20261209",
+      "status": "released",
+      "lines": [
+        {
+          "id": "sl_20db906a96c1",
+          "partId": "part_sheet_026",
+          "sku": "PJ-026",
+          "name": "001 防尘盖",
+          "spec": "蓝色",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 40
+        },
+        {
+          "id": "sl_52dddac8fa6c",
+          "partId": "pt_56e5f1bab3a6",
+          "sku": "PJ-152",
+          "name": "大小弧把手",
+          "spec": "混色（粉色，蓝色，绿色混）",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 720
+        }
+      ],
+      "note": "按订单缺少安排一楼",
+      "creatorId": "u_pack",
+      "creatorName": "林包装",
+      "createdAt": "2026-12-09T15:51:33.896Z",
+      "releasedAt": "2026-12-09T15:51:33.896Z",
+      "releasedBy": "林包装"
+    },
+    {
+      "id": "pd_9acd5bf3e076",
+      "scheduleNo": "PD202612090002",
+      "scheduleDate": "20261209",
+      "status": "released",
+      "lines": [
+        {
+          "id": "sl_642cf3348f93",
+          "partId": "pt_56e5f1bab3a6",
+          "sku": "PJ-152",
+          "name": "大小弧把手",
+          "spec": "混色（粉色，蓝色，绿色混）",
+          "unit": "个",
+          "warehouseId": "wh_pt",
+          "qty": 1480
+        }
+      ],
+      "note": "按订单缺少安排一楼",
+      "creatorId": "u_pack",
+      "creatorName": "林包装",
+      "createdAt": "2026-12-09T14:49:20.657Z",
+      "releasedAt": "2026-12-09T14:49:20.657Z",
+      "releasedBy": "林包装"
+    },
     {
       "id": "pd_ea3afa7ccfba",
       "scheduleNo": "PD202612090001",

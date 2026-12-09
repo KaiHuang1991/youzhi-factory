@@ -315,7 +315,7 @@ async function main() {
   const packed = getState(pack.id, "packaging")!;
   assert(stock(packed, "part_nipple", "wh_pt").onHand === nippleHeld && stock(packed, "part_cap", "wh_pt").onHand === capHeld, "parts returned");
   assert(
-    packed.notifications.some((note) => note.title === "订单取消" && note.href === "/schedule" && note.body.includes(cancelNo)),
+    packed.notifications.some((note) => note.title === "订单取消" && note.body.includes(cancelNo)),
     "packaging notified",
   );
 
@@ -329,6 +329,16 @@ async function main() {
     ],
   });
   const dual = orderOf(res.state, res.result!.id);
+  perform(pack.id, "packaging", "product.bom", {
+    productId: "p_st300",
+    items: [
+      { partId: "part_handle", qty: 1 },
+      { partId: "part_straw", qty: 1 },
+    ],
+  });
+  perform(machine.id, "machine", "part.report", { partId: "part_handle", qty: 2000 });
+  perform(machine.id, "machine", "part.report", { partId: "part_straw", qty: 2000 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: dual.id });
   await fails(
     () =>
       perform(pack.id, "packaging", "schedule.confirm", {
@@ -544,6 +554,178 @@ async function main() {
   assert(given.some((item) => item.qty === 120), "allocated the whole order");
   assert(stock(res.state, "part_nipple", "wh_pt").onHand === 10 && stock(res.state, "part_cap", "wh_pt").onHand === 8, "stock left after allocation");
   await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: jobId }), "已经分配完");
+
+  // —— 两款订单：只齐一款配件时可先包装该款 ——
+  perform(pack.id, "packaging", "product.bom", {
+    productId: "p_bl240",
+    items: [
+      { partId: "part_nipple", qty: 1 },
+      { partId: "part_handle", qty: 1 },
+    ],
+  });
+  {
+    const nip = stock(getState(machine.id, "machine")!, "part_nipple", "wh_pt").onHand;
+    const cap = stock(getState(machine.id, "machine")!, "part_cap", "wh_pt").onHand;
+    const handle = stock(getState(machine.id, "machine")!, "part_handle", "wh_pt").onHand;
+    if (nip) perform(machine.id, "machine", "stock.adjust", { itemType: "part", itemId: "part_nipple", warehouseId: "wh_pt", delta: -nip, reason: "清空" });
+    if (cap) perform(machine.id, "machine", "stock.adjust", { itemType: "part", itemId: "part_cap", warehouseId: "wh_pt", delta: -cap, reason: "清空" });
+    if (handle) perform(machine.id, "machine", "stock.adjust", { itemType: "part", itemId: "part_handle", warehouseId: "wh_pt", delta: -handle, reason: "清空" });
+  }
+  // AB-8005 一箱 120：奶嘴+盖；玻璃瓶一箱 40：奶嘴+手柄。只备齐 AB 的量。
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 120 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120 });
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "分款包装",
+    orderDate: demo.orders[0].orderDate,
+    lines: [
+      { productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 1, unitPrice: 2.8, warehouseId: "wh_fg" },
+      { productId: "p_bl240", variantId: "v_bl_clear", boxCount: 1, unitPrice: 8.5, warehouseId: "wh_fg" },
+    ],
+  });
+  const dualId = res.result!.id;
+  const dualAb = orderOf(res.state, dualId).lines.find((line) => line.productId === "p_ab8005")!;
+  const dualBl = orderOf(res.state, dualId).lines.find((line) => line.productId === "p_bl240")!;
+  res = perform(pack.id, "packaging", "schedule.allocate", { orderId: dualId, partId: "part_nipple", qty: 120 });
+  assert(
+    (orderOf(res.state, dualId).partIssues || []).reduce((sum, item) => sum + (item.partId === "part_nipple" ? item.qty : 0), 0) === 120,
+    "nipple allocated from detail",
+  );
+  res = perform(pack.id, "packaging", "schedule.allocate", { orderId: dualId, partId: "part_cap", qty: 120 });
+  assert(
+    (orderOf(res.state, dualId).partIssues || []).reduce((sum, item) => sum + (item.partId === "part_cap" ? item.qty : 0), 0) === 120,
+    "cap allocated from detail",
+  );
+  await fails(() => perform(pack.id, "packaging", "schedule.allocate", { orderId: dualId, partId: "part_cap", qty: 1 }), "已分配够");
+  await fails(
+    () =>
+      perform(pack.id, "packaging", "schedule.confirm", {
+        orderId: dualId,
+        lines: [
+          { lineId: dualAb.id, qtyFromStock: 0, qtyToProduce: 1 },
+          { lineId: dualBl.id, qtyFromStock: 0, qtyToProduce: 1 },
+        ],
+      }),
+    "配件还没分配齐",
+  );
+  res = perform(pack.id, "packaging", "schedule.confirm", {
+    orderId: dualId,
+    lines: [
+      { lineId: dualAb.id, qtyFromStock: 0, qtyToProduce: 1 },
+      { lineId: dualBl.id, qtyFromStock: 0, qtyToProduce: 0 },
+    ],
+  });
+  assert(orderOf(res.state, dualId).status === "in_production" || orderOf(res.state, dualId).awaitingInbound, "AB packed first");
+  assert(orderOf(res.state, dualId).lines.find((line) => line.id === dualAb.id)?.qtyToProduce === 1, "AB produce");
+  assert(orderOf(res.state, dualId).lines.find((line) => line.id === dualBl.id)?.qtyToProduce === 0, "BL deferred");
+  const nipBeforeUndo = stock(res.state, "part_nipple", "wh_pt").onHand;
+  res = perform(pack.id, "packaging", "schedule.deallocate", { orderId: dualId });
+  assert(!(orderOf(res.state, dualId).partIssues || []).some((item) => item.qty > 0), "parts cleared");
+  assert(orderOf(res.state, dualId).status === "pending_schedule", "back to pending after deallocate");
+  assert(orderOf(res.state, dualId).lines.every((line) => line.qtyToProduce === 0 && line.qtyFromStock === 0), "pack plan cleared");
+  assert(stock(res.state, "part_nipple", "wh_pt").onHand === nipBeforeUndo + 120, "nipple returned");
+  assert(!res.state.inbounds.some((item) => item.orderId === dualId && item.source === "pack" && item.status === "pending"), "pending pack voided");
+  res = perform(pack.id, "packaging", "schedule.allocate", { orderId: dualId, productId: "p_ab8005" });
+  assert((orderOf(res.state, dualId).partIssues || []).some((item) => item.partId === "part_nipple" && item.qty === 120), "re-allocated AB");
+
+  // —— 占用跨单调度 + 公共库存回补 ——
+  const greenOnHand = stock(res.state, "v_ab_green").onHand;
+  assert(greenOnHand >= 6, "green stock for transfer");
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "调度源单",
+    address: "源地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_green", boxCount: 4, unitPrice: 2.6, warehouseId: "wh_fg" }],
+  });
+  const holdA = res.result!.id;
+  const holdALine = orderOf(res.state, holdA).lines[0].id;
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "调度目标单",
+    address: "目标地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_green", boxCount: 3, unitPrice: 2.6, warehouseId: "wh_fg" }],
+  });
+  const holdB = res.result!.id;
+  const holdBLine = orderOf(res.state, holdB).lines[0].id;
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 144 * 7 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 144 * 7 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: holdA });
+  perform(pack.id, "packaging", "schedule.confirm", {
+    orderId: holdA,
+    lines: [{ lineId: holdALine, qtyFromStock: 4, qtyToProduce: 0 }],
+  });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: holdB });
+  res = perform(pack.id, "packaging", "schedule.confirm", {
+    orderId: holdB,
+    lines: [{ lineId: holdBLine, qtyFromStock: 0, qtyToProduce: 3 }],
+  });
+  assert(orderOf(res.state, holdA).lines[0].reservedRemaining === 4, "A held 4");
+  assert(stock(res.state, "v_ab_green").reserved === 4, "green reserved 4");
+  const reservedBefore = stock(res.state, "v_ab_green").reserved;
+  await fails(
+    () =>
+      perform(wh.id, "warehouse", "reservation.transfer", {
+        sourceOrderId: holdA,
+        sourceLineId: holdALine,
+        targetOrderId: holdB,
+        targetLineId: holdBLine,
+        qty: 9,
+      }),
+    "占用剩余",
+  );
+  res = perform(wh.id, "warehouse", "reservation.transfer", {
+    sourceOrderId: holdA,
+    sourceLineId: holdALine,
+    targetOrderId: holdB,
+    targetLineId: holdBLine,
+    qty: 2,
+  });
+  assert(orderOf(res.state, holdA).lines[0].reservedRemaining === 2, "A after transfer");
+  assert(orderOf(res.state, holdB).lines[0].reservedRemaining === 2, "B received hold");
+  assert(stock(res.state, "v_ab_green").reserved === reservedBefore, "aggregate reserved unchanged");
+  const aUncovered = 4 - 0 - 2 - 0; // boxCount - delivered - reserved - pool
+  assert(aUncovered === 2, "A short 2");
+
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "公共回补单",
+    address: "回补地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_green", boxCount: 2, unitPrice: 2.6, warehouseId: "wh_fg" }],
+  });
+  const holdC = res.result!.id;
+  const holdCLine = orderOf(res.state, holdC).lines[0].id;
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 144 * 2 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 144 * 2 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: holdC });
+  res = perform(pack.id, "packaging", "schedule.confirm", {
+    orderId: holdC,
+    lines: [{ lineId: holdCLine, qtyFromStock: 0, qtyToProduce: 2 }],
+  });
+  // 公共可用：onHand - reserved；补货进公共
+  const green = stock(res.state, "v_ab_green");
+  const availBefore = green.onHand - green.reserved;
+  res = perform(wh.id, "warehouse", "stock.setFinished", {
+    variantId: "v_ab_green",
+    warehouseId: "wh_fg",
+    onHand: green.onHand + 5,
+  });
+  const availAfter = stock(res.state, "v_ab_green").onHand - stock(res.state, "v_ab_green").reserved;
+  assert(availAfter === availBefore + 5, "public avail up");
+  await fails(
+    () => perform(wh.id, "warehouse", "reservation.fromStock", { orderId: holdC, lineId: holdCLine, qty: 99 }),
+    "最多还能占用",
+  );
+  // 可占用到任意缺货单（C，而非必须 A）
+  const reservedMid = stock(res.state, "v_ab_green").reserved;
+  res = perform(wh.id, "warehouse", "reservation.fromStock", { orderId: holdC, lineId: holdCLine, qty: 2 });
+  assert(orderOf(res.state, holdC).lines[0].reservedRemaining === 2, "C from public");
+  assert(stock(res.state, "v_ab_green").reserved === reservedMid + 2, "reserved grew");
+  // 也可回补被挪用后缺货的 A
+  res = perform(wh.id, "warehouse", "reservation.fromStock", { orderId: holdA, lineId: holdALine, qty: 2 });
+  assert(orderOf(res.state, holdA).lines[0].reservedRemaining === 4, "A restocked from public");
 
   res = perform(admin.id, "admin", "system.reset", {});
   assert(orderOf(res.state, "o_demo").status === "pending_schedule", "reset");

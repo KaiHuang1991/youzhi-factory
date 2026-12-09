@@ -7,7 +7,7 @@ import { can, fmtTime, partAvailOf } from "@/lib/format";
 import { orderPartNeeds, ordersMissingBom, partShortages, unlinkedBomProducts } from "@/lib/part-demand";
 import { rowClick } from "@/lib/row-click";
 import { partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
-import type { Product } from "@/lib/types";
+import type { Part, Product } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
@@ -289,12 +289,30 @@ function productLabel(product: { sku: string; name: string }) {
   return product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name || product.sku;
 }
 
+function normSku(value: string) {
+  return value.toLowerCase().replace(/[\s\-_/]/g, "");
+}
+
+function productMatchesQuery(product: Product, parts: Part[], q: string) {
+  if (!q) return true;
+  if (`${product.sku} ${product.name}`.toLowerCase().includes(q)) return true;
+  const compact = normSku(q);
+  return (product.bom || []).some((link) => {
+    const part = parts.find((item) => item.id === link.partId);
+    if (!part) return false;
+    const blob = `${part.sku} ${part.name} ${part.spec}`.toLowerCase();
+    return blob.includes(q) || (compact.length >= 3 && normSku(`${part.sku} ${part.name}`).includes(compact));
+  });
+}
+
 function ProductSearch({
   products,
+  parts,
   productId,
   onPick,
 }: {
   products: Product[];
+  parts: Part[];
   productId: string;
   onPick: (productId: string, variantId: string) => void;
 }) {
@@ -303,7 +321,7 @@ function ProductSearch({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
-  const matches = (q ? products.filter((item) => `${item.sku} ${item.name}`.toLowerCase().includes(q)) : products).slice(0, 20);
+  const matches = (q ? products.filter((item) => productMatchesQuery(item, parts, q)) : products).slice(0, 20);
 
   function pick(product: Product) {
     const first = product.variants[0]?.id || "";
@@ -331,7 +349,7 @@ function ProductSearch({
         )}
         <input
           value={open ? query : selected ? productLabel(selected) : ""}
-          placeholder="搜索货号或名称"
+          placeholder="搜索成品货号、名称或配件编码"
           aria-label="搜索成品"
           onFocus={() => {
             setQuery("");
@@ -434,13 +452,13 @@ export function ScheduleForm() {
 
   return (
     <div>
-      <PageHeader title="备货排单" desc="先搜索成品和备货箱数，系统按关联配件列出需求与库存；再确认本次要交给一楼生产的数量。入库后进入配件公共库存。" />
+      <PageHeader title="备货排单" desc="可搜成品货号/名称，也可直接搜配件编码（如 PJ-152）找出关联成品；填箱数后按 BOM 列出配件，再交给一楼。入库后进入配件公共库存。" />
       <div className="card">
         <div className="card-hd">选择成品</div>
         <div className="card-bd grid-3">
           <label className="field">
             <span>成品</span>
-            <ProductSearch products={state.products} productId={productId} onPick={onPickProduct} />
+            <ProductSearch products={state.products} parts={state.parts} productId={productId} onPick={onPickProduct} />
           </label>
           <label className="field">
             <span>颜色</span>

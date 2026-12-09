@@ -129,9 +129,10 @@ export function ProductBomPage() {
     if (values.link === "yes" && bom.length === 0) return false;
     if (values.link === "no" && bom.length > 0) return false;
     if (values.part) {
+      const partQuery = queryOf(values, "part");
       const hit = bom.some((link) => {
         const part = state.parts.find((item) => item.id === link.partId);
-        return part && textHit(`${part.sku} ${part.name} ${part.spec}`, values.part);
+        return part && textHit(`${part.sku} ${part.name} ${part.spec}`, partQuery);
       });
       if (!hit) return false;
     }

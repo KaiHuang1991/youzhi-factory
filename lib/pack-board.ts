@@ -96,6 +96,8 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
             }),
         ),
       ];
+      // 含已部分包装、仍可再分配其它款的单（不等待 pending_schedule 才算可分配）
+      const canAllocMore = readyProducts.length > 0 || allComplete;
       return {
         order,
         needs,
@@ -105,7 +107,7 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
         allocatedDone,
         packableProducts,
         canPackNow: packableProducts.length > 0,
-        complete: readyIds.has(order.id),
+        complete: readyIds.has(order.id) || canAllocMore,
         floorGap: gaps.reduce((sum, line) => sum + line.floorGap, 0),
       };
     })

@@ -352,6 +352,9 @@ tr.need-make td { background: #ffd9d6; color: #10202c; }
 tr.stock-low td { background: #ffd9d6; color: #10202c; }
 tbody tr.stock-low:hover td { background: #ffd0cc; }
 tr.row-ready td { background: #e8f6e3; color: #10202c; }
+tbody tr.row-ready:hover td { background: #dff3d8; }
+tr.row-short td { background: #fde8e6; color: #10202c; }
+tbody tr.row-short:hover td { background: #fcdedc; }
 .ready-mark { color: #146c2e; font-weight: 700; }
 .links { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .stock-cell {

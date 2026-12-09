@@ -3,14 +3,28 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { INBOUND_STATUS_LABEL, LEDGER_LABEL, ORDER_STATUS_LABEL, OUTBOUND_STATUS_LABEL, can, fmtTime, seesPartQty } from "@/lib/format";
+import {
+  INBOUND_STATUS_LABEL,
+  LEDGER_LABEL,
+  ORDER_STATUS_LABEL,
+  OUTBOUND_STATUS_LABEL,
+  can,
+  fmtTime,
+  isOrderUnfinished,
+  lineUncovered,
+  openForOrderQty,
+  ordersNeedingVariant,
+  seesPartQty,
+  variantAvail,
+  type VariantNeedHit,
+} from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import { rowClick } from "@/lib/row-click";
-import type { InboundLine, LedgerEntry, PublicState } from "@/lib/types";
+import type { InboundLine, LedgerEntry, OrderLine, PublicState, SalesOrder } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
-import { PageHeader, ReasonDialog, Tag } from "./ui";
+import { Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 
 function ticketQty(lines: InboundLine[]) {
   return lines.reduce((sum, line) => sum + (line.actualForOrder ?? line.forOrderQty) + (line.actualExcess ?? line.excessQty), 0);
@@ -1069,20 +1083,136 @@ export function StockPage() {
   );
 }
 
+type HoldRow = { order: SalesOrder; line: OrderLine; uncovered: number; avail: number };
+
 export function ReservationsPage() {
-  const { state } = useStore();
+  const { state, act, busy, notify } = useStore();
   const [values, setValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
+  const [transfer, setTransfer] = useState<null | HoldRow>(null);
+  const [fromStock, setFromStock] = useState<null | HoldRow>(null);
+  const [qty, setQty] = useState("");
+  const [targetKey, setTargetKey] = useState("");
+  const [targetQuery, setTargetQuery] = useState("");
+
   if (!state) return null;
-  const rows = state.orders.flatMap((order) =>
-    order.lines
-      .filter((line) => line.reservedRemaining > 0 && textHit(order.orderNo, queryOf(values, "orderNo")) && textHit(order.customerName, queryOf(values, "customer")) && textHit(`${line.sku} ${line.productName}`, queryOf(values, "product")) && textHit(line.color, queryOf(values, "color")))
-      .map((line) => ({ order, line })),
-  );
+  const role = state.me.activeRole;
+  const canMove = can(role, ["sales", "warehouse"]);
+
+  const rows: HoldRow[] = state.orders.flatMap((order) => {
+    if (!isOrderUnfinished(order)) return [];
+    return order.lines
+      .map((line) => {
+        const uncovered = lineUncovered(line, openForOrderQty(state.workOrders, order.id, line.id));
+        const avail = variantAvail(state.stocks, line.variantId, line.warehouseId);
+        return { order, line, uncovered, avail };
+      })
+      .filter(({ line, uncovered }) => line.reservedRemaining > 0 || line.orderPool > 0 || uncovered > 0)
+      .filter(
+        ({ order, line }) =>
+          textHit(order.orderNo, queryOf(values, "orderNo")) &&
+          textHit(order.customerName, queryOf(values, "customer")) &&
+          textHit(`${line.sku} ${line.productName}`, queryOf(values, "product")) &&
+          textHit(line.color, queryOf(values, "color")),
+      )
+      .filter(({ line, uncovered, avail }) => {
+        if (values.scope === "transfer") return line.reservedRemaining > 0;
+        if (values.scope === "restock") return uncovered > 0 && avail > 0;
+        return true;
+      });
+  });
   const view = pageOf(rows, page);
+
+  function openTransfer(row: HoldRow) {
+    setTransfer(row);
+    setFromStock(null);
+    setQty(String(Math.min(row.line.reservedRemaining, 1) || row.line.reservedRemaining));
+    setTargetKey("");
+    setTargetQuery("");
+  }
+
+  function openFromStock(row: HoldRow) {
+    setFromStock(row);
+    setTransfer(null);
+    setQty(String(Math.min(row.uncovered, row.avail, 1) || Math.min(row.uncovered, row.avail)));
+    setTargetKey(`${row.order.id}|${row.line.id}`);
+    setTargetQuery("");
+  }
+
+  function closeDialogs() {
+    setTransfer(null);
+    setFromStock(null);
+    setQty("");
+    setTargetKey("");
+    setTargetQuery("");
+  }
+
+  const transferTargets: VariantNeedHit[] = transfer
+    ? ordersNeedingVariant(state.orders, state.workOrders, transfer.line.variantId, transfer.line.warehouseId, transfer.line.id).filter(
+        (hit) =>
+          !targetQuery.trim() ||
+          `${hit.orderNo} ${hit.customerName} ${hit.color}`.toLowerCase().includes(targetQuery.trim().toLowerCase()),
+      )
+    : [];
+
+  const stockTargets: VariantNeedHit[] = fromStock
+    ? ordersNeedingVariant(state.orders, state.workOrders, fromStock.line.variantId, fromStock.line.warehouseId).filter(
+        (hit) =>
+          !targetQuery.trim() ||
+          `${hit.orderNo} ${hit.customerName} ${hit.color}`.toLowerCase().includes(targetQuery.trim().toLowerCase()),
+      )
+    : [];
+
+  async function confirmTransfer() {
+    if (!transfer) return;
+    const n = Number(qty);
+    if (!Number.isInteger(n) || n <= 0) return notify("请填写大于 0 的整数箱数");
+    const [orderId, lineId] = targetKey.split("|");
+    if (!orderId || !lineId) return notify("请选择目标订单");
+    const hit = transferTargets.find((item) => item.orderId === orderId && item.lineId === lineId);
+    if (!hit) return notify("目标订单无效");
+    if (n > transfer.line.reservedRemaining) return notify(`源单占用剩余只有 ${transfer.line.reservedRemaining} 箱`);
+    if (n > hit.need) return notify(`目标最多还能接收 ${hit.need} 箱`);
+    const done = await act(
+      "reservation.transfer",
+      {
+        sourceOrderId: transfer.order.id,
+        sourceLineId: transfer.line.id,
+        targetOrderId: orderId,
+        targetLineId: lineId,
+        qty: n,
+      },
+      `已调度 ${n} 箱到 ${hit.orderNo}`,
+    );
+    if (done.ok) closeDialogs();
+  }
+
+  async function confirmFromStock() {
+    if (!fromStock) return;
+    const n = Number(qty);
+    if (!Number.isInteger(n) || n <= 0) return notify("请填写大于 0 的整数箱数");
+    const [orderId, lineId] = targetKey.split("|");
+    if (!orderId || !lineId) return notify("请选择目标订单");
+    const hit = stockTargets.find((item) => item.orderId === orderId && item.lineId === lineId);
+    if (!hit) return notify("目标订单无效");
+    const avail = variantAvail(state.stocks, fromStock.line.variantId, fromStock.line.warehouseId);
+    if (n > avail) return notify(`公共可用只有 ${avail} 箱`);
+    if (n > hit.need) return notify(`目标最多还能占用 ${hit.need} 箱`);
+    const done = await act(
+      "reservation.fromStock",
+      { orderId, lineId, qty: n },
+      `已从公共库存占用 ${n} 箱到 ${hit.orderNo}`,
+    );
+    if (done.ok) closeDialogs();
+  }
+
   return (
     <div>
-      <PageHeader title="占用中" desc="包装确认排单后自动占用。这里只读，出库或取消订单时才会释放。" />
+      <PageHeader
+        title="占用中"
+        desc="可把慢单占用调度给急单；公共可用库存也可占用到任意仍缺该品的未发货订单。本单池仅展示，不划转。"
+        extra={canMove ? <span className="muted">销售 / 仓库可调度</span> : null}
+      />
       <FilterPanel
         idPrefix="hold"
         fields={[
@@ -1090,6 +1220,15 @@ export function ReservationsPage() {
           { type: "text", key: "customer", label: "客户", placeholder: "请输入客户名" },
           { type: "text", key: "product", label: "产品", placeholder: "请输入产品" },
           { type: "text", key: "color", label: "颜色", placeholder: "请输入颜色" },
+          {
+            type: "select",
+            key: "scope",
+            label: "范围",
+            options: [
+              { value: "transfer", label: "仅可跨单调度" },
+              { value: "restock", label: "仅缺货可回补" },
+            ],
+          },
         ]}
         values={values}
         onChange={(key, value) => {
@@ -1113,34 +1252,55 @@ export function ReservationsPage() {
                 <th>仓库</th>
                 <th className="num">需求</th>
                 <th className="num">占用剩余</th>
+                <th className="num">本单池</th>
+                <th className="num">缺货</th>
                 <th className="num">已送</th>
                 <th>状态</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
-              {view.slice.map(({ order, line }) => (
-                <tr key={line.id}>
-                  <td>
-                    <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
-                  </td>
-                  <td>{order.customerName}</td>
-                  <td>
-                    {line.sku} {line.productName}
-                  </td>
-                  <td>{line.color}</td>
-                  <td>{state.warehouses.find((item) => item.id === line.warehouseId)?.name}</td>
-                  <td className="num">{line.boxCount}</td>
-                  <td className="num">{line.reservedRemaining}</td>
-                  <td className="num">{line.deliveredQty}</td>
-                  <td>
-                    <Tag value={order.status} label={ORDER_STATUS_LABEL[order.status]} />
-                  </td>
-                </tr>
-              ))}
+              {view.slice.map((row) => {
+                const { order, line, uncovered, avail } = row;
+                return (
+                  <tr key={`${order.id}-${line.id}`} className={uncovered > 0 ? "row-ready" : undefined}>
+                    <td>
+                      <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
+                    </td>
+                    <td>{order.customerName}</td>
+                    <td>
+                      {line.sku} {line.productName}
+                    </td>
+                    <td>{line.color}</td>
+                    <td>{state.warehouses.find((item) => item.id === line.warehouseId)?.name}</td>
+                    <td className="num">{line.boxCount}</td>
+                    <td className="num">{line.reservedRemaining}</td>
+                    <td className="num">{line.orderPool}</td>
+                    <td className={uncovered > 0 ? "num mz-bad" : "num"}>{uncovered}</td>
+                    <td className="num">{line.deliveredQty}</td>
+                    <td>
+                      <Tag value={order.status} label={ORDER_STATUS_LABEL[order.status]} />
+                      {uncovered > 0 ? <span className="mz-bad"> · 缺货</span> : null}
+                    </td>
+                    <td>
+                      {canMove && line.reservedRemaining > 0 ? (
+                        <button className="btn btn-sm" type="button" onClick={() => openTransfer(row)}>
+                          调度
+                        </button>
+                      ) : null}{" "}
+                      {canMove && uncovered > 0 && avail > 0 ? (
+                        <button className="btn btn-sm btn-primary" type="button" onClick={() => openFromStock(row)}>
+                          从库存占用
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={9}>
-                    <div className="empty">{filtering(values) ? "没有符合条件的占用" : "当前没有占用"}</div>
+                  <td colSpan={12}>
+                    <div className="empty">{filtering(values) ? "没有符合条件的记录" : "当前没有占用或缺货行"}</div>
                   </td>
                 </tr>
               ) : null}
@@ -1149,6 +1309,128 @@ export function ReservationsPage() {
         </div>
         <ListFoot total={view.total} page={view.current} pages={view.pages} onPage={setPage} />
       </div>
+
+      {transfer ? (
+        <Modal title="调度占用到其他订单" onClose={closeDialogs} wide>
+          <p className="hint" style={{ marginTop: 0 }}>
+            源：{transfer.order.orderNo} · {transfer.line.sku} {transfer.line.color} · 可调度 {transfer.line.reservedRemaining}{" "}
+            箱。同品同仓合计占用不变。
+          </p>
+          <label className="field">
+            <span>调度箱数</span>
+            <input className="qty-input" inputMode="numeric" value={qty} onChange={(event) => setQty(event.target.value.replace(/[^\d]/g, ""))} />
+          </label>
+          <label className="field">
+            <span>搜索目标订单</span>
+            <input value={targetQuery} placeholder="单号或客户" onChange={(event) => setTargetQuery(event.target.value)} />
+          </label>
+          <div className="table-wrap" style={{ maxHeight: 280, overflow: "auto", marginTop: 8 }}>
+            <table className="sheet">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>销售单</th>
+                  <th>客户</th>
+                  <th>颜色</th>
+                  <th className="num">缺货</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transferTargets.map((hit) => {
+                  const key = `${hit.orderId}|${hit.lineId}`;
+                  return (
+                    <tr key={key} className={targetKey === key ? "row-ready" : undefined}>
+                      <td>
+                        <input type="radio" name="transfer-target" checked={targetKey === key} onChange={() => setTargetKey(key)} />
+                      </td>
+                      <td>{hit.orderNo}</td>
+                      <td>{hit.customerName}</td>
+                      <td>{hit.color}</td>
+                      <td className="num">{hit.need}</td>
+                    </tr>
+                  );
+                })}
+                {transferTargets.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="empty">没有其他缺该产品的未发货订单</div>
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={closeDialogs}>
+              取消
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void confirmTransfer()}>
+              确认调度
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {fromStock ? (
+        <Modal title="从公共库存占用" onClose={closeDialogs} wide>
+          <p className="hint" style={{ marginTop: 0 }}>
+            {fromStock.line.sku} {fromStock.line.color} · 公共可用{" "}
+            {variantAvail(state.stocks, fromStock.line.variantId, fromStock.line.warehouseId)} 箱。可占用到任意仍缺该品的未发货订单。
+          </p>
+          <label className="field">
+            <span>占用箱数</span>
+            <input className="qty-input" inputMode="numeric" value={qty} onChange={(event) => setQty(event.target.value.replace(/[^\d]/g, ""))} />
+          </label>
+          <label className="field">
+            <span>搜索目标订单</span>
+            <input value={targetQuery} placeholder="单号或客户" onChange={(event) => setTargetQuery(event.target.value)} />
+          </label>
+          <div className="table-wrap" style={{ maxHeight: 280, overflow: "auto", marginTop: 8 }}>
+            <table className="sheet">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>销售单</th>
+                  <th>客户</th>
+                  <th>颜色</th>
+                  <th className="num">缺货</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stockTargets.map((hit) => {
+                  const key = `${hit.orderId}|${hit.lineId}`;
+                  return (
+                    <tr key={key} className={targetKey === key ? "row-ready" : undefined}>
+                      <td>
+                        <input type="radio" name="stock-target" checked={targetKey === key} onChange={() => setTargetKey(key)} />
+                      </td>
+                      <td>{hit.orderNo}</td>
+                      <td>{hit.customerName}</td>
+                      <td>{hit.color}</td>
+                      <td className="num">{hit.need}</td>
+                    </tr>
+                  );
+                })}
+                {stockTargets.length === 0 ? (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="empty">没有缺该产品的未发货订单</div>
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={closeDialogs}>
+              取消
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void confirmFromStock()}>
+              确认占用
+            </button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

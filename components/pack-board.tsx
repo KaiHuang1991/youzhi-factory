@@ -8,7 +8,7 @@ import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
 
 export function PackBoardCard() {
-  const { state, act, busy } = useStore();
+  const { state } = useStore();
   const [page, setPage] = useState(1);
   if (!state) return null;
   const role = state.me.activeRole;
@@ -120,26 +120,28 @@ export function PackBoardCard() {
                             去包装
                           </Link>
                         ) : null}
-                        {!allocatedDone && complete ? (
-                          <button
+                        {!allocatedDone && (readyProducts.length > 0 || allComplete) ? (
+                          <Link
                             className="btn btn-sm btn-primary"
-                            type="button"
-                            disabled={busy}
-                            title={allComplete ? "整单配件已齐，可分配后安排包装" : "先分配已齐的成品，再点「去包装」"}
-                            onClick={() => act("schedule.allocate", { orderId: order.id }, allComplete ? "已按订单所需分配配件" : "已分配配件齐全的成品")}
+                            href={`/orders/${order.id}#schedule`}
+                            title={
+                              allComplete
+                                ? "进入订单分配配件并安排包装"
+                                : `进入订单分配：${readyProducts.map((item) => item.label).join("、")}`
+                            }
                           >
-                            {allComplete ? "分配" : "分配已齐款"}
-                          </button>
+                            {allComplete ? "分配" : "去分配"}
+                          </Link>
                         ) : null}
-                        {!canPackNow && !complete ? (
+                        {!canPackNow && !allocatedDone && readyProducts.length === 0 && !allComplete ? (
                           row.floorGap > 0 ? (
                             <Link className="btn btn-sm" href="/schedule" title="库存不够，先到排单安排一楼">
                               去排单
                             </Link>
                           ) : (
-                            <button className="btn btn-sm" type="button" disabled title="还没有单款齐全；缺口见「情况」列">
-                              分配
-                            </button>
+                            <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="进入订单查看缺口并分配">
+                              去分配
+                            </Link>
                           )
                         ) : null}
                       </span>
