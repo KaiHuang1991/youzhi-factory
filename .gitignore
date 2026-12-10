@@ -6,10 +6,12 @@ data/*.db-wal
 data/*.db-shm
 data/factory.json.bak
 data/*.bak*
+!data/factory-release.db
 backups/
 *.db
 *.db-wal
 *.db-shm
+!data/factory-release.db
 *.log
 .env
 .env.local

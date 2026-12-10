@@ -111,10 +111,25 @@ npx tsx scripts/backup-db.ts /var/lib/youzhi/backups/factory-$(date +%F).db
 
 ## 7. 本机 → VPS 迁数据
 
-1. 本机停写入（停 `npm run dev`）
-2. 复制 `data/factory.db`（若有 `-wal`/`-shm`，先跑一遍 `backup-db.ts` 再拷生成的干净备份）
-3. 上传到 VPS 的 `SQLITE_PATH`
-4. `pm2 restart youzhi`
+仓库里带有发布用快照 **`data/factory-release.db`**（业务数据；不含 `-wal`）。部署时可：
+
+```bash
+mkdir -p data
+cp data/factory-release.db data/factory.db
+# 或：SQLITE_PATH 直接指向 factory-release.db
+pm2 restart youzhi
+```
+
+本机再更新快照并推 GitHub：
+
+```bash
+npm run backup:db -- data/factory-release.db
+git add data/factory-release.db
+git commit -m "更新业务库快照"
+git push
+```
+
+也可手动：本机停写入 → 复制干净备份到 VPS 的 `SQLITE_PATH` → `pm2 restart youzhi`。
 
 ## 8. 安全检查
 
