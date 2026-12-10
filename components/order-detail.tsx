@@ -26,13 +26,19 @@ import {
   orderFullyReady,
   orderReadyLabel,
   orderShippable,
+  paidAmountOf,
+  PAY_ACCOUNTS,
+  RETURN_DISPOSITION_LABEL,
+  hasGoodsReturn,
+  returnedBoxesOf,
+  unpaidAmountOf,
   scheduleApplied,
   shanghaiDay,
   productLabel,
   shipBucket,
   shipLabel,
 } from "@/lib/format";
-import type { OrderLine, Part, ProductPart, SalesOrder } from "@/lib/types";
+import type { OrderLine, Part, ProductPart, ReturnDisposition, SalesOrder } from "@/lib/types";
 import { useStore } from "./shell";
 import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
@@ -83,6 +89,15 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const [bomDraft, setBomDraft] = useState<{ productId: string; items: ProductPart[] } | null>(null);
   const [dialog, setDialog] = useState<"reject" | "decline" | "cancel" | "rejectShip" | null>(null);
   const [tool, setTool] = useState<null | "share" | "mail" | "buy">(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptDate, setReceiptDate] = useState("");
+  const [receiptAmount, setReceiptAmount] = useState("");
+  const [receiptAccount, setReceiptAccount] = useState<string>(PAY_ACCOUNTS?.[0] ?? "现金");
+  const [receiptRemark, setReceiptRemark] = useState("");
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnQty, setReturnQty] = useState<Record<string, string>>({});
+  const [returnDisp, setReturnDisp] = useState<Record<string, ReturnDisposition>>({});
+  const [returnNote, setReturnNote] = useState("");
   const order = state?.orders.find((item) => item.id === id) || null;
   const signature = order ? order.lines.map((line) => `${line.id}:${line.deliveredQty}:${line.orderPool}:${line.reservedRemaining}`).join("|") : "";
   const partIssueKey = order
@@ -340,6 +355,13 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const openRequest = outbounds.find((item) => item.status === "requested");
   const canShip = orderShippable(order) > 0;
   const scheduled = scheduleApplied(order.status);
+  const orderReturns = (state.returns || [])
+    .filter((item) => item.orderId === order.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const canReturn =
+    can(role, ["warehouse"]) &&
+    order.status !== "cancelled" &&
+    order.lines.some((line) => line.deliveredQty > 0);
 
   function demandOf(line: OrderLine) {
     if (order!.reschedule || order!.status !== "pending_schedule") {
@@ -595,6 +617,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 label={shipBucket(order) === "over" ? "超发货" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "部分交付" : ORDER_STATUS_LABEL[order.status]}
               />
               {shipBucket(order) === "over" ? null : <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "requested"} label={shipLabel(order)} />}
+              {hasGoodsReturn(order) ? <Tag value="rejected" label={`有退货 ${returnedBoxesOf(order)} 箱`} /> : null}
               {(partsReady || someLinePackable) &&
               (order.status === "pending_schedule" || order.reschedule || deferredUnscheduled) &&
               order.status !== "schedule_rejected" ? (
@@ -838,7 +861,25 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         ) : null}
 
         <div className="card">
-          <div className="card-hd">收款信息</div>
+          <div className="card-hd">
+            <span>收款信息</span>
+            {sales && order.status !== "cancelled" ? (
+              <button
+                className="btn btn-sm btn-primary"
+                type="button"
+                onClick={() => {
+                  const unpaid = unpaidAmountOf(order);
+                  setReceiptDate(shanghaiDay());
+                  setReceiptAmount(unpaid > 0 ? String(unpaid) : "");
+                  setReceiptAccount(PAY_ACCOUNTS?.[0] ?? "现金");
+                  setReceiptRemark("");
+                  setReceiptOpen(true);
+                }}
+              >
+                收款
+              </button>
+            ) : null}
+          </div>
           <div className="card-bd pay-line">
             <div>
               <span>已送货</span>
@@ -846,17 +887,64 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             </div>
             <div>
               <span>已收款</span>
-              <b>{money(0)}</b>
-            </div>
-            <div>
-              <span>已冲销</span>
-              <b>{money(0)}</b>
+              <b>{money(paidAmountOf(order))}</b>
             </div>
             <div>
               <span>未收款</span>
+              <b className={unpaidAmountOf(order) > 0 ? "mz-bad" : undefined}>{money(unpaidAmountOf(order))}</b>
+            </div>
+            <div>
+              <span>合同金额</span>
               <b>{money(orderAmount(order))}</b>
             </div>
           </div>
+          {(() => {
+            const rows = (state.receipts || []).filter((item) => item.orderId === order.id);
+            if (!rows.length) {
+              return <div className="empty" style={{ padding: "8px 16px 16px" }}>还没有收款记录</div>;
+            }
+            return (
+              <div className="table-wrap">
+                <table className="sheet">
+                  <thead>
+                    <tr>
+                      <th>收款日期</th>
+                      <th className="num">收款金额</th>
+                      <th>收款账户</th>
+                      <th>备注</th>
+                      <th>收款单号</th>
+                      <th>登记人</th>
+                      {sales ? <th></th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.payDate}</td>
+                        <td className="num">{money(row.amount)}</td>
+                        <td>{row.account}</td>
+                        <td>{row.remark || "—"}</td>
+                        <td className="strong">{row.receiptNo}</td>
+                        <td>{row.creatorName}</td>
+                        {sales ? (
+                          <td>
+                            <button
+                              className="btn btn-sm"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => act("receipt.delete", { id: row.id }, "已删除收款记录")}
+                            >
+                              删除
+                            </button>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </div>
 
         {scheduling ? (
@@ -1383,6 +1471,75 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           </div>
         ) : null}
 
+        {canReturn || orderReturns.length ? (
+          <div className="card" data-return id="return">
+            <div className="card-hd">
+              <span>客户退货</span>
+              {canReturn ? (
+                <button
+                  className="btn btn-sm btn-primary"
+                  type="button"
+                  onClick={() => {
+                    const qty: Record<string, string> = {};
+                    const disp: Record<string, ReturnDisposition> = {};
+                    for (const line of order.lines) {
+                      if (line.deliveredQty <= 0) continue;
+                      qty[line.id] = "";
+                      disp[line.id] = "hold";
+                    }
+                    setReturnQty(qty);
+                    setReturnDisp(disp);
+                    setReturnNote("");
+                    setReturnOpen(true);
+                  }}
+                >
+                  登记退货
+                </button>
+              ) : null}
+            </div>
+            <div className="card-bd">
+              <p className="hint" style={{ marginTop: 0 }}>
+                客户把货退回后，仓库填写退回箱数，并选择：继续占用给本单（可再发），或归入自由成品库存。
+              </p>
+              {orderReturns.length ? (
+                <div className="table-wrap">
+                  <table className="sheet">
+                    <thead>
+                      <tr>
+                        <th>退货单</th>
+                        <th>时间</th>
+                        <th>明细</th>
+                        <th>备注</th>
+                        <th>登记人</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderReturns.map((row) => (
+                        <tr key={row.id}>
+                          <td className="strong">{row.returnNo}</td>
+                          <td>{fmtTime(row.createdAt)}</td>
+                          <td>
+                            {row.lines
+                              .map(
+                                (line) =>
+                                  `${line.color} ${line.qty}箱（${RETURN_DISPOSITION_LABEL[line.disposition]}）`,
+                              )
+                              .join("；")}
+                          </td>
+                          <td>{row.note || "—"}</td>
+                          <td>{row.creatorName}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="muted">还没有退货记录</div>
+              )}
+            </div>
+          </div>
+        ) : null}
+
         {openRequest ? (
           <div className="card" data-ship id="ship">
             <div className="card-hd">
@@ -1413,20 +1570,35 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                   </tbody>
                 </table>
               </div>
-              {can(role, ["warehouse"]) ? (
+              {sales || can(role, ["warehouse"]) ? (
                 <div className="action-bar" style={{ marginTop: 12 }}>
-                  <button className="btn btn-danger" type="button" onClick={() => setDialog("rejectShip")}>
-                    驳回申请
-                  </button>
-                  <button
-                    className="btn btn-primary"
-                    type="button"
-                    disabled={busy}
-                    data-testid="confirm-request"
-                    onClick={() => act("outbound.confirm", { id: openRequest.id }, "已确认出库")}
-                  >
-                    确认出库
-                  </button>
+                  {sales ? (
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={busy}
+                      data-testid="cancel-request"
+                      onClick={() => act("outbound.cancel", { id: openRequest.id }, "已撤回发货申请")}
+                    >
+                      撤回申请
+                    </button>
+                  ) : null}
+                  {can(role, ["warehouse"]) ? (
+                    <>
+                      <button className="btn btn-danger" type="button" onClick={() => setDialog("rejectShip")}>
+                        驳回申请
+                      </button>
+                      <button
+                        className="btn btn-primary"
+                        type="button"
+                        disabled={busy}
+                        data-testid="confirm-request"
+                        onClick={() => act("outbound.confirm", { id: openRequest.id }, "已确认出库")}
+                      >
+                        确认出库
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -1678,6 +1850,156 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           <div className="modal-actions">
             <button className="btn" type="button" onClick={() => setTool(null)}>
               关闭
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+      {receiptOpen ? (
+        <Modal title={`收款 · ${order.orderNo}`} onClose={() => setReceiptOpen(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            合同 {money(orderAmount(order))} · 已收 {money(paidAmountOf(order))} · 未收{" "}
+            <span className={unpaidAmountOf(order) > 0 ? "mz-bad" : undefined}>{money(unpaidAmountOf(order))}</span>
+          </p>
+          <label className="field">
+            <span>收款日期</span>
+            <input type="date" value={receiptDate} onChange={(event) => setReceiptDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>收款金额</span>
+            <input
+              className="qty-input"
+              inputMode="decimal"
+              value={receiptAmount}
+              onChange={(event) => setReceiptAmount(event.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="元"
+            />
+          </label>
+          <label className="field">
+            <span>收款账户</span>
+            <select value={receiptAccount} onChange={(event) => setReceiptAccount(event.target.value)}>
+              {(PAY_ACCOUNTS ?? ["现金", "微信", "支付宝", "银行转账", "其他"]).map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>备注</span>
+            <input value={receiptRemark} onChange={(event) => setReceiptRemark(event.target.value)} placeholder="如：微信转账备注" />
+          </label>
+          <div className="modal-actions">
+            <button className="btn" type="button" onClick={() => setReceiptOpen(false)}>
+              取消
+            </button>
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                const done = await act(
+                  "receipt.create",
+                  {
+                    orderId: order.id,
+                    payDate: receiptDate,
+                    amount: Number(receiptAmount),
+                    account: receiptAccount,
+                    remark: receiptRemark,
+                  },
+                  "收款已登记",
+                );
+                if (done.ok) setReceiptOpen(false);
+              }}
+            >
+              确认收款
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+      {returnOpen ? (
+        <Modal title={`登记退货 · ${order.orderNo}`} wide onClose={() => setReturnOpen(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            只填需要退回的行。每行选择继续占用本单，或归入自由成品库存。退回箱数不能超过已送数量。
+          </p>
+          <div className="table-wrap">
+            <table className="sheet">
+              <thead>
+                <tr>
+                  <th>产品 / 颜色</th>
+                  <th className="num">已送</th>
+                  <th className="num">本次退回</th>
+                  <th>回仓后处理</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.lines
+                  .filter((line) => line.deliveredQty > 0)
+                  .map((line) => (
+                    <tr key={line.id}>
+                      <td>
+                        {line.sku} {line.productName} · {line.color}
+                      </td>
+                      <td className="num">{line.deliveredQty}</td>
+                      <td className="num">
+                        <input
+                          className="qty-input"
+                          style={{ width: 88, marginLeft: "auto" }}
+                          inputMode="numeric"
+                          value={returnQty[line.id] ?? ""}
+                          onChange={(event) =>
+                            setReturnQty((current) => ({
+                              ...current,
+                              [line.id]: event.target.value.replace(/[^\d]/g, ""),
+                            }))
+                          }
+                          placeholder="0"
+                        />
+                      </td>
+                      <td>
+                        <select
+                          value={returnDisp[line.id] || "hold"}
+                          onChange={(event) =>
+                            setReturnDisp((current) => ({
+                              ...current,
+                              [line.id]: event.target.value as ReturnDisposition,
+                            }))
+                          }
+                        >
+                          <option value="hold">{RETURN_DISPOSITION_LABEL.hold}</option>
+                          <option value="free">{RETURN_DISPOSITION_LABEL.free}</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="field" style={{ marginTop: 12 }}>
+            <span>备注</span>
+            <input value={returnNote} onChange={(event) => setReturnNote(event.target.value)} placeholder="如：破损退回 / 客户多订" />
+          </label>
+          <div className="modal-actions">
+            <button className="btn" type="button" onClick={() => setReturnOpen(false)}>
+              取消
+            </button>
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                const lines = order.lines
+                  .map((line) => ({
+                    lineId: line.id,
+                    qty: Number(returnQty[line.id] || 0),
+                    disposition: returnDisp[line.id] || "hold",
+                  }))
+                  .filter((line) => line.qty > 0);
+                if (lines.length === 0) return notify("请填写退回数量");
+                const done = await act("outbound.return", { orderId: order.id, lines, note: returnNote }, "退货已登记");
+                if (done.ok) setReturnOpen(false);
+              }}
+            >
+              确认退货
             </button>
           </div>
         </Modal>

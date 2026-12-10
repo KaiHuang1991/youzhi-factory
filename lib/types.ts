@@ -14,7 +14,7 @@ export type OrderStatus =
 
 export type WoStatus = "pending" | "in_progress" | "done_pending_inbound" | "completed" | "cancelled";
 export type InboundStatus = "pending" | "confirmed" | "partial" | "rejected";
-export type OutboundStatus = "requested" | "shipped" | "rejected";
+export type OutboundStatus = "requested" | "shipped" | "rejected" | "cancelled";
 export type ItemType = "variant" | "part";
 export type WarehouseKind = "finished" | "parts";
 
@@ -24,6 +24,17 @@ export interface User {
   password: string;
   name: string;
   roles: Role[];
+  /** 停用后不能登录 */
+  disabled?: boolean;
+}
+
+/** 管理员可见的账号（不含密码） */
+export interface PublicUser {
+  id: string;
+  username: string;
+  name: string;
+  roles: Role[];
+  disabled?: boolean;
 }
 
 export interface Customer {
@@ -127,6 +138,8 @@ export interface OrderLine {
   reservedRemaining: number;
   orderPool: number;
   deliveredQty: number;
+  /** 累计退回箱数（客户退货入仓） */
+  returnedQty?: number;
   producedQty: number;
   receivedForOrder: number;
   receivedExcess: number;
@@ -335,6 +348,46 @@ export interface Notification {
   readBy: string[];
 }
 
+/** 销售单收款记录（秒账式：一单可多笔） */
+export interface Receipt {
+  id: string;
+  receiptNo: string;
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  payDate: string;
+  amount: number;
+  account: string;
+  remark: string;
+  creatorId: string;
+  creatorName: string;
+  createdAt: string;
+}
+
+/** 客户退货：继续占用本单，或归入自由成品库存 */
+export type ReturnDisposition = "hold" | "free";
+
+export interface GoodsReturnLine {
+  orderLineId: string;
+  name: string;
+  color: string;
+  qty: number;
+  disposition: ReturnDisposition;
+}
+
+export interface GoodsReturn {
+  id: string;
+  returnNo: string;
+  orderId: string;
+  orderNo: string;
+  customerName: string;
+  note: string;
+  lines: GoodsReturnLine[];
+  creatorId: string;
+  creatorName: string;
+  createdAt: string;
+}
+
 export interface DB {
   version: number;
   users: User[];
@@ -348,6 +401,8 @@ export interface DB {
   workOrders: WorkOrder[];
   inbounds: InboundTicket[];
   outbounds: OutboundTicket[];
+  receipts: Receipt[];
+  returns: GoodsReturn[];
   ledger: LedgerEntry[];
   notifications: Notification[];
   seq: Record<string, Record<string, number>>;
@@ -377,6 +432,10 @@ export interface PublicState {
   workOrders: WorkOrder[];
   inbounds: InboundTicket[];
   outbounds: OutboundTicket[];
+  receipts: Receipt[];
+  returns: GoodsReturn[];
+  /** 仅管理员可见账号列表 */
+  users: PublicUser[];
   ledger: LedgerEntry[];
   notifications: PublicNotification[];
   unread: number;

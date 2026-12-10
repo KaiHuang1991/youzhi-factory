@@ -15,8 +15,11 @@ import {
   ORDER_STATUS_LABEL,
   orderReadyLabel,
   paidAmountOf,
+  unpaidAmountOf,
   payBucket,
   payLabel,
+  hasGoodsReturn,
+  returnedBoxesOf,
   shipBucket,
   shipLabel,
 } from "@/lib/format";
@@ -87,15 +90,23 @@ function OrderTable({
             const contract = orderAmount(order);
             const sent = deliveredAmount(order);
             const received = paidAmountOf(order);
-            const unpaid = Math.max(0, contract - received);
+            const unpaid = unpaidAmountOf(order);
             const pay = payBucket(order);
             const ship = shipBucket(order);
+            const returned = hasGoodsReturn(order);
             const canPack = packReady(order, state);
             const pendingShip = orderHasPendingShip(order.id, state.outbounds);
             const stockReady = orderFullyReady(order) && !pendingShip;
             return (
               <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} {...rowClick(() => router.push(`/orders/${order.id}`))}>
-                <td className="strong">{order.orderNo}</td>
+                <td className="strong">
+                  {order.orderNo}
+                  {returned ? (
+                    <div className="mz-bad" style={{ fontWeight: 500, fontSize: 12 }}>
+                      有退货 {returnedBoxesOf(order)} 箱
+                    </div>
+                  ) : null}
+                </td>
                 <td>{order.customerName}</td>
                 <td>{order.orderDate}</td>
                 {showStatus ? <td>{statusCell(order, state)}</td> : null}
@@ -104,7 +115,10 @@ function OrderTable({
                 <td className="num">{money(unpaid)}</td>
                 <td className="num">{money(received)}</td>
                 <td className={pay === "full" ? "mz-ok" : pay === "partial" ? "mz-mid" : "mz-bad"}>{payLabel(order)}</td>
-                <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>{shipLabel(order)}</td>
+                <td className={ship === "full" ? "mz-ok" : ship === "partial" ? "mz-mid" : "mz-bad"}>
+                  {shipLabel(order)}
+                  {returned ? <div className="mz-bad">有退货</div> : null}
+                </td>
                 <td>{order.creatorName}</td>
               </tr>
             );

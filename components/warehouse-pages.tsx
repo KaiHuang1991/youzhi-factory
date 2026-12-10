@@ -305,9 +305,10 @@ export function InboundDetail({ id }: { id: string }) {
   const pending = ticket.status === "pending";
   const done = ticket.status === "confirmed" || ticket.status === "partial";
   const canWarehouse = can(role, ["warehouse"]);
-  const canPackEdit = can(role, ["packaging"]) && pending && ticket.source !== "part";
-  const editable = (canWarehouse && (pending || done)) || canPackEdit;
+  // 包装部入库单只读：本单/超额数量在安排包装时已定，不能在入库单再改
+  const editable = canWarehouse && (pending || done);
   const packTicket = ticket.source === "pack";
+  const packViewOnly = can(role, ["packaging"]) && !canWarehouse;
   const whOf = (line: InboundLine) => state.warehouses.filter((item) => item.kind === (line.itemType === "part" ? "parts" : "finished"));
   const salesName = ticket.orderId
     ? state.orders.find((item) => item.id === ticket.orderId)?.creatorName || "—"
@@ -358,13 +359,15 @@ export function InboundDetail({ id }: { id: string }) {
         }
       />
       <div className="hint">
-        {pending
-          ? packTicket
-            ? "可先改应收数量并保存；确认入库时填写实收。实收少于应收时请填写原因。"
-            : "可先改应收数量并保存；确认入库后数量进入本单可出货池或公共库存。"
-          : done
-            ? "已确认仍可改实收数量（会冲回原入账再按新数量入账）。若本单池已出库，需先改出库单。"
-            : "已拒收的入库单不能再改。"}
+        {packViewOnly
+          ? "包装入库单仅供查看。本单应收与超额应收在安排包装时已确定，如需调整请回销售单重新安排包装。"
+          : pending
+            ? packTicket
+              ? "确认入库时填写实收；应收数量以安排包装为准，一般不必改。实收少于应收时请填写原因。"
+              : "可先改应收数量并保存；确认入库后数量进入本单可出货池或公共库存。"
+            : done
+              ? "已确认仍可改实收数量（会冲回原入账再按新数量入账）。若本单池已出库，需先改出库单。"
+              : "已拒收的入库单不能再改。"}
       </div>
       <div className="card">
         <div className="card-hd">{packTicket ? "入库产品" : "入库明细"}</div>
@@ -395,7 +398,7 @@ export function InboundDetail({ id }: { id: string }) {
                     <td>{line.name}</td>
                     <td>{line.spec || "—"}</td>
                     <td className="num">
-                      {editable && pending ? (
+                      {editable && pending && !packTicket ? (
                         <input
                           className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
@@ -411,7 +414,7 @@ export function InboundDetail({ id }: { id: string }) {
                       )}
                     </td>
                     <td className="num">
-                      {editable && pending ? (
+                      {editable && pending && !packTicket ? (
                         <input
                           className="qty-input"
                           style={{ width: 80, marginLeft: "auto" }}
@@ -1116,7 +1119,7 @@ export function ReservationsPage() {
           textHit(line.color, queryOf(values, "color")),
       )
       .filter(({ line, uncovered, avail }) => {
-        if (values.scope === "transfer") return line.reservedRemaining > 0;
+        if (values.scope === "transfer") return line.reservedRemaining + line.orderPool > 0;
         if (values.scope === "restock") return uncovered > 0 && avail > 0;
         return true;
       });
@@ -1124,9 +1127,10 @@ export function ReservationsPage() {
   const view = pageOf(rows, page);
 
   function openTransfer(row: HoldRow) {
+    const movable = row.line.reservedRemaining + row.line.orderPool;
     setTransfer(row);
     setFromStock(null);
-    setQty(String(Math.min(row.line.reservedRemaining, 1) || row.line.reservedRemaining));
+    setQty(String(Math.min(movable, 1) || movable));
     setTargetKey("");
     setTargetQuery("");
   }
@@ -1171,7 +1175,8 @@ export function ReservationsPage() {
     if (!orderId || !lineId) return notify("请选择目标订单");
     const hit = transferTargets.find((item) => item.orderId === orderId && item.lineId === lineId);
     if (!hit) return notify("目标订单无效");
-    if (n > transfer.line.reservedRemaining) return notify(`源单占用剩余只有 ${transfer.line.reservedRemaining} 箱`);
+    const movable = transfer.line.reservedRemaining + transfer.line.orderPool;
+    if (n > movable) return notify(`源单可调度只有 ${movable} 箱（占用 ${transfer.line.reservedRemaining} + 本单池 ${transfer.line.orderPool}）`);
     if (n > hit.need) return notify(`目标最多还能接收 ${hit.need} 箱`);
     const done = await act(
       "reservation.transfer",
@@ -1210,7 +1215,7 @@ export function ReservationsPage() {
     <div>
       <PageHeader
         title="占用中"
-        desc="可把慢单占用调度给急单；公共可用库存也可占用到任意仍缺该品的未发货订单。本单池仅展示，不划转。"
+        desc="可把慢单的占用或已包装本单池调度给急单（实物数量不变，只改订单归属）；公共可用库存也可占用到缺货单。调度后两边订单状态会一起更新。"
         extra={canMove ? <span className="muted">销售 / 仓库可调度</span> : null}
       />
       <FilterPanel
@@ -1262,6 +1267,7 @@ export function ReservationsPage() {
             <tbody>
               {view.slice.map((row) => {
                 const { order, line, uncovered, avail } = row;
+                const movable = line.reservedRemaining + line.orderPool;
                 return (
                   <tr key={`${order.id}-${line.id}`} className={uncovered > 0 ? "row-ready" : undefined}>
                     <td>
@@ -1283,7 +1289,7 @@ export function ReservationsPage() {
                       {uncovered > 0 ? <span className="mz-bad"> · 缺货</span> : null}
                     </td>
                     <td>
-                      {canMove && line.reservedRemaining > 0 ? (
+                      {canMove && movable > 0 ? (
                         <button className="btn btn-sm" type="button" onClick={() => openTransfer(row)}>
                           调度
                         </button>
@@ -1311,10 +1317,11 @@ export function ReservationsPage() {
       </div>
 
       {transfer ? (
-        <Modal title="调度占用到其他订单" onClose={closeDialogs} wide>
+        <Modal title="调度到其他订单" onClose={closeDialogs} wide>
           <p className="hint" style={{ marginTop: 0 }}>
-            源：{transfer.order.orderNo} · {transfer.line.sku} {transfer.line.color} · 可调度 {transfer.line.reservedRemaining}{" "}
-            箱。同品同仓合计占用不变。
+            源：{transfer.order.orderNo} · {transfer.line.sku} {transfer.line.color} · 可调度{" "}
+            {transfer.line.reservedRemaining + transfer.line.orderPool} 箱（占用 {transfer.line.reservedRemaining} + 本单池{" "}
+            {transfer.line.orderPool}）。先扣占用再扣本单池；包装实物数量不变，只改订单归属，两边状态会同步更新。
           </p>
           <label className="field">
             <span>调度箱数</span>
@@ -1492,10 +1499,12 @@ export function OutboundDetail({ id }: { id: string }) {
       />
       <div className="hint">
         {requested
-          ? "待确认的发货申请可改数量、地址和备注。输错了先保存修改，再确认出库。"
+          ? "待确认的发货申请可改数量、地址和备注。销售可撤回；仓库确认后才扣库存。"
           : shipped
             ? "已出库仍可改数量（会冲回原出库再按新数量出库）。"
-            : "已驳回的出库单不能修改。"}
+            : ticket.status === "cancelled"
+              ? "销售已撤回，可在销售单重新申请发货。"
+              : "已驳回的出库单不能修改。"}
       </div>
       <div className="card">
         <div className="card-bd meta">
@@ -1542,7 +1551,7 @@ export function OutboundDetail({ id }: { id: string }) {
             <b>{ticket.confirmedByName ? `${ticket.confirmedByName} ${fmtTime(ticket.confirmedAt)}` : "—"}</b>
           </div>
           <div className="wide">
-            <span>备注</span>
+            <span>{ticket.status === "rejected" ? "驳回理由" : "备注"}</span>
             {editable ? (
               <input value={note} onChange={(event) => setNote(event.target.value)} />
             ) : (
@@ -1593,34 +1602,49 @@ export function OutboundDetail({ id }: { id: string }) {
             </tbody>
           </table>
         </div>
-        {editable ? (
+        {editable || (requested && can(role, ["sales"]) && (order?.creatorId === state.me.id || ticket.requestedBy === state.me.id)) ? (
           <div className="card-bd">
             <div className="action-bar">
+              {requested && can(role, ["sales"]) && (order?.creatorId === state.me.id || ticket.requestedBy === state.me.id) ? (
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const done = await act("outbound.cancel", { id: ticket.id }, "已撤回发货申请");
+                    if (done.ok) setLoaded("");
+                  }}
+                >
+                  撤回申请
+                </button>
+              ) : null}
               {requested && can(role, ["warehouse"]) ? (
                 <button className="btn btn-danger" type="button" onClick={() => setRejecting(true)}>
                   驳回
                 </button>
               ) : null}
-              <button
-                className="btn"
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  const lines = ticket.lines.map((line) => ({
-                    lineId: line.orderLineId,
-                    qty: Number(qtys[line.id] || 0),
-                  }));
-                  if (lines.every((line) => line.qty <= 0)) return notify("请至少填写一行送货数量");
-                  const done = await act(
-                    "outbound.update",
-                    { id: ticket.id, lines, address, note },
-                    "出库单已保存",
-                  );
-                  if (done.ok) setLoaded("");
-                }}
-              >
-                保存修改
-              </button>
+              {editable ? (
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const lines = ticket.lines.map((line) => ({
+                      lineId: line.orderLineId,
+                      qty: Number(qtys[line.id] || 0),
+                    }));
+                    if (lines.every((line) => line.qty <= 0)) return notify("请至少填写一行送货数量");
+                    const done = await act(
+                      "outbound.update",
+                      { id: ticket.id, lines, address, note },
+                      "出库单已保存",
+                    );
+                    if (done.ok) setLoaded("");
+                  }}
+                >
+                  保存修改
+                </button>
+              ) : null}
               {requested && can(role, ["warehouse"]) ? (
                 <button
                   className="btn btn-primary"

@@ -4,11 +4,16 @@ import path from "path";
 import { shanghaiStamp } from "../lib/format";
 import { rollupWaitingParts } from "../lib/part-demand";
 
-const file = path.join(os.tmpdir(), `yz-flow-${process.pid}.json`);
-process.env.DB_PATH = file;
-fs.rmSync(file, { force: true });
+const file = path.join(os.tmpdir(), `yz-flow-${process.pid}.db`);
+process.env.SQLITE_PATH = file;
+process.env.USE_JSON_DB = "";
+process.env.DB_PATH = path.join(os.tmpdir(), `yz-flow-${process.pid}-unused.json`);
+for (const suffix of ["", "-wal", "-shm"]) {
+  fs.rmSync(file + suffix, { force: true });
+}
 
 async function main() {
+  const { closeSqlite } = await import("../lib/db-sqlite");
   const { perform, authenticate, getState, BizError } = await import("../lib/store");
 
   function assert(cond: unknown, msg: string): asserts cond {
@@ -122,9 +127,16 @@ async function main() {
   res = perform(sales.id, "sales", "outbound.request", { orderId: "o_demo", lines: [{ lineId: "l_demo", qty: 5 }] });
   mix = stock(res.state, "v_ab_mix");
   assert(mix.onHand === 9 && mix.reserved === 2, "request does not ship");
-  const request = res.state.outbounds.find((item) => item.orderId === "o_demo" && item.status === "requested");
+  let request = res.state.outbounds.find((item) => item.orderId === "o_demo" && item.status === "requested");
   assert(request && /^CK\d{12}$/.test(request.ticketNo), "ck no");
-  res = perform(wh.id, "warehouse", "outbound.confirm", { id: request.id });
+  res = perform(sales.id, "sales", "outbound.cancel", { id: request.id });
+  assert(res.state.outbounds.find((item) => item.id === request!.id)?.status === "cancelled", "sales can withdraw request");
+  mix = stock(res.state, "v_ab_mix");
+  assert(mix.onHand === 9 && mix.reserved === 2, "cancel does not touch stock");
+  res = perform(sales.id, "sales", "outbound.request", { orderId: "o_demo", lines: [{ lineId: "l_demo", qty: 5 }] });
+  request = res.state.outbounds.find((item) => item.orderId === "o_demo" && item.status === "requested");
+  assert(request, "can request again after cancel");
+  res = perform(wh.id, "warehouse", "outbound.confirm", { id: request!.id });
   order = orderOf(res.state, "o_demo");
   assert(order.status === "fully_delivered", order.status);
   assert(order.lines[0].deliveredQty === 5 && order.lines[0].orderPool === 0 && order.lines[0].reservedRemaining === 0, "delivered exactly demand");
@@ -673,7 +685,7 @@ async function main() {
         targetLineId: holdBLine,
         qty: 9,
       }),
-    "占用剩余",
+    "可调度只有",
   );
   res = perform(wh.id, "warehouse", "reservation.transfer", {
     sourceOrderId: holdA,
@@ -727,15 +739,106 @@ async function main() {
   res = perform(wh.id, "warehouse", "reservation.fromStock", { orderId: holdA, lineId: holdALine, qty: 2 });
   assert(orderOf(res.state, holdA).lines[0].reservedRemaining === 4, "A restocked from public");
 
+  // —— 本单池跨单调度：已包装入库的货可改挂到其他客户，两边状态同步 ——
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "本单池源",
+    address: "池源地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_green", boxCount: 3, unitPrice: 2.6, warehouseId: "wh_fg" }],
+  });
+  const poolSrc = res.result!.id;
+  const poolSrcLine = orderOf(res.state, poolSrc).lines[0].id;
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "本单池目标",
+    address: "池目标地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_ab8005", variantId: "v_ab_green", boxCount: 3, unitPrice: 2.6, warehouseId: "wh_fg" }],
+  });
+  const poolDst = res.result!.id;
+  const poolDstLine = orderOf(res.state, poolDst).lines[0].id;
+  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 144 * 6 });
+  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 144 * 6 });
+  perform(pack.id, "packaging", "schedule.allocate", { orderId: poolSrc });
+  res = perform(pack.id, "packaging", "schedule.confirm", {
+    orderId: poolSrc,
+    lines: [{ lineId: poolSrcLine, qtyFromStock: 0, qtyToProduce: 3 }],
+  });
+  const poolInbound = res.state.inbounds.find((item) => item.orderId === poolSrc && item.source === "pack" && item.status === "pending");
+  assert(!!poolInbound, "pool inbound");
+  res = perform(wh.id, "warehouse", "inbound.confirm", { id: poolInbound!.id });
+  assert(orderOf(res.state, poolSrc).lines[0].orderPool === 3, "source pool 3");
+  assert(["production_done", "ready_to_deliver"].includes(orderOf(res.state, poolSrc).status), "source ready before move");
+  res = perform(wh.id, "warehouse", "reservation.transfer", {
+    sourceOrderId: poolSrc,
+    sourceLineId: poolSrcLine,
+    targetOrderId: poolDst,
+    targetLineId: poolDstLine,
+    qty: 3,
+  });
+  assert(orderOf(res.state, poolSrc).lines[0].orderPool === 0, "source pool cleared");
+  assert(orderOf(res.state, poolDst).lines[0].orderPool === 3, "target got pool");
+  assert(orderOf(res.state, poolSrc).status === "pending_schedule", "source back to pending after pool moved");
+  assert(orderOf(res.state, poolDst).status === "ready_to_deliver", "target ready to ship");
+  assert(!(orderOf(res.state, poolSrc).partIssues || []).some((item) => item.qty > 0), "source parts unallocated after pool moved");
+
+  // —— 客户退货：继续占用 / 归入自由库存 ——
+  res = perform(sales.id, "sales", "order.save", {
+    submit: true,
+    customerName: "退货客户",
+    address: "退货地址",
+    orderDate: demo.orders[0].orderDate,
+    lines: [{ productId: "p_st300", variantId: "v_st_yellow", boxCount: 4, unitPrice: 3.2, warehouseId: "wh_fg" }],
+  });
+  const retId = res.result!.id;
+  const retLine = orderOf(res.state, retId).lines[0].id;
+  const yellowBefore = stock(res.state, "v_st_yellow");
+  res = perform(wh.id, "warehouse", "reservation.fromStock", { orderId: retId, lineId: retLine, qty: 4 });
+  assert(stock(res.state, "v_st_yellow").reserved === yellowBefore.reserved + 4, "return-case reserved");
+  res = perform(sales.id, "sales", "outbound.request", { orderId: retId, lines: [{ lineId: retLine, qty: 4 }] });
+  const retReq = res.state.outbounds.find((item) => item.orderId === retId && item.status === "requested");
+  assert(retReq, "return-case request");
+  res = perform(wh.id, "warehouse", "outbound.confirm", { id: retReq!.id });
+  assert(orderOf(res.state, retId).lines[0].deliveredQty === 4, "return-case shipped");
+  const yellowShipped = stock(res.state, "v_st_yellow");
+
+  res = perform(wh.id, "warehouse", "outbound.return", {
+    orderId: retId,
+    lines: [{ lineId: retLine, qty: 2, disposition: "hold" }],
+    note: "退2箱继续占用",
+  });
+  order = orderOf(res.state, retId);
+  assert(order.status === "partial_delivered", "return hold reopens");
+  assert(order.lines[0].deliveredQty === 2 && order.lines[0].reservedRemaining === 2 && (order.lines[0].returnedQty || 0) === 2, "return hold qty");
+  assert(stock(res.state, "v_st_yellow").onHand === yellowShipped.onHand + 2 && stock(res.state, "v_st_yellow").reserved === yellowShipped.reserved + 2, "return hold stock");
+  const th = res.state.returns.find((item) => item.orderId === retId);
+  assert(th && /^TH\d{12}$/.test(th.returnNo), "return no");
+
+  res = perform(wh.id, "warehouse", "outbound.return", {
+    orderId: retId,
+    lines: [{ lineId: retLine, qty: 1, disposition: "free" }],
+  });
+  order = orderOf(res.state, retId);
+  assert(order.lines[0].deliveredQty === 1 && order.lines[0].reservedRemaining === 2 && (order.lines[0].returnedQty || 0) === 3, "return free qty");
+  assert(stock(res.state, "v_st_yellow").onHand === yellowShipped.onHand + 3 && stock(res.state, "v_st_yellow").reserved === yellowShipped.reserved + 2, "return free stock");
+  await fails(
+    () => perform(wh.id, "warehouse", "outbound.return", { orderId: retId, lines: [{ lineId: retLine, qty: 9, disposition: "free" }] }),
+    "不能超过已送",
+  );
+
   res = perform(admin.id, "admin", "system.reset", {});
   assert(orderOf(res.state, "o_demo").status === "pending_schedule", "reset");
   assert(stock(res.state, "v_ab_mix").onHand === 2 && stock(res.state, "v_ab_mix").reserved === 0, "reset stock");
 
   assert(res.state.notifications.some((item) => item.title === "待排单"), "seed notice");
   console.log("flow ok", demoOrder.orderNo);
+  closeSqlite();
 }
 
 main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  import("../lib/db-sqlite")
+    .then((m) => m.closeSqlite())
+    .finally(() => process.exit(1));
 });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { can } from "@/lib/format";
-import { buildPackBoardRows, issuedPartQty } from "@/lib/pack-board";
+import { buildPackBoardRows } from "@/lib/pack-board";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
 
@@ -61,14 +61,16 @@ export function PackBoardCard() {
                         {gaps.length > 0 ? (
                           <div className="low" style={{ marginTop: 4 }}>
                             其余还缺分配：
-                            {gaps
-                              .map((line) =>
-                                line.floorGap > 0
-                                  ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                                  : `${line.name} ${line.left}${line.unit}`,
-                              )
-                              .join("，")}
-                          </div>
+                        {gaps
+                          .map((line) =>
+                            line.floorGap > 0
+                              ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
+                              : line.avail < line.left
+                                ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
+                                : `${line.name} ${line.left}${line.unit}`,
+                          )
+                          .join("，")}
+                      </div>
                         ) : null}
                         {!allocatedDone && partialAlloc ? (
                           <div className="muted" style={{ marginTop: 4 }}>
@@ -88,7 +90,9 @@ export function PackBoardCard() {
                               .map((line) =>
                                 line.floorGap > 0
                                   ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                                  : `${line.name} ${line.left}${line.unit}`,
+                                  : line.avail < line.left
+                                    ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
+                                    : `${line.name} ${line.left}${line.unit}`,
                               )
                               .join("，")}
                           </div>
@@ -101,7 +105,9 @@ export function PackBoardCard() {
                           .map((line) =>
                             line.floorGap > 0
                               ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                              : `${line.name} ${line.left}${line.unit}（库存/在制已够，待分配）`,
+                              : line.avail < line.left
+                                ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
+                                : `${line.name} ${line.left}${line.unit}（库存已够，待分配）`,
                           )
                           .join("，") || "—"}
                       </span>
@@ -109,7 +115,7 @@ export function PackBoardCard() {
                   </td>
                   <td>
                     {needs.length
-                      ? needs.map((line) => `${line.name} ${issuedPartQty(order, line.partId)}/${line.qty}${line.unit}`).join("，")
+                      ? needs.map((line) => `${line.name} ${line.covered}/${line.qty}${line.unit}`).join("，")
                       : "没有配件"}
                   </td>
                   <td>
@@ -137,6 +143,10 @@ export function PackBoardCard() {
                           row.floorGap > 0 ? (
                             <Link className="btn btn-sm" href="/schedule" title="库存不够，先到排单安排一楼">
                               去排单
+                            </Link>
+                          ) : gaps.some((line) => line.avail < line.left) ? (
+                            <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="库存不够，等一楼入库或查看缺口">
+                              查看
                             </Link>
                           ) : (
                             <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="进入订单查看缺口并分配">

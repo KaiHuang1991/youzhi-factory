@@ -6,6 +6,9 @@ import type { PublicState } from "@/lib/types";
 const HomePage = lazy(() => import("./home-page").then((m) => ({ default: m.HomePage })));
 const OrdersPage = lazy(() => import("./orders-page").then((m) => ({ default: m.OrdersPage })));
 const ShippedPage = lazy(() => import("./orders-page").then((m) => ({ default: m.ShippedPage })));
+const CustomersPage = lazy(() => import("./customers-page").then((m) => ({ default: m.CustomersPage })));
+const ReceiptsPage = lazy(() => import("./receipts-page").then((m) => ({ default: m.ReceiptsPage })));
+const UsersPage = lazy(() => import("./users-page").then((m) => ({ default: m.UsersPage })));
 const OrderDetail = lazy(() => import("./order-detail").then((m) => ({ default: m.OrderDetail })));
 const OrderForm = lazy(() => import("./order-form").then((m) => ({ default: m.OrderForm })));
 const ProductsPage = lazy(() => import("./product-form").then((m) => ({ default: m.ProductsPage })));
@@ -35,6 +38,9 @@ const STATIC: Record<string, string> = {
   "/orders": "销售单",
   "/orders/new": "新建销售单",
   "/orders/shipped": "已出库",
+  "/customers": "客户档案",
+  "/receipts": "收款",
+  "/users": "账号管理",
   "/products": "产品",
   "/products/new": "新建产品",
   "/products/bom": "成品配件",
@@ -93,6 +99,9 @@ export function WorkspaceView({ href }: { href: string }): ReactNode {
   if (href === "/orders") return <OrdersPage />;
   if (href === "/orders/new") return <OrderForm />;
   if (href === "/orders/shipped") return <ShippedPage />;
+  if (href === "/customers") return <CustomersPage />;
+  if (href === "/receipts") return <ReceiptsPage />;
+  if (href === "/users") return <UsersPage />;
   if (href === "/products") return <ProductsPage />;
   if (href === "/products/new") return <ProductForm />;
   if (href === "/products/bom") return <ProductBomPage />;

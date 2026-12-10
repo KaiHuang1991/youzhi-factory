@@ -1,8 +1,9 @@
 import { lineUncovered, openForOrderQty, partAvailOf } from "./format";
-import { orderPartNeeds, waitingPackOrders } from "./part-demand";
+import { waitingPackOrders } from "./part-demand";
 import {
   linePartsIssuedForProduce,
   orderPartsComplete,
+  orderPartsPendingAllocate,
   ordersReadyToAllocate,
   partsStillWithFloor,
   productsReadyToAllocate,
@@ -23,7 +24,7 @@ export type PackBoardGap = {
 
 export type PackBoardRow = {
   order: SalesOrder;
-  needs: { partId: string; sku: string; name: string; spec: string; unit: string; qty: number }[];
+  needs: { partId: string; sku: string; name: string; spec: string; unit: string; qty: number; covered: number }[];
   gaps: PackBoardGap[];
   readyProducts: { productId: string; label: string; lineIds: string[] }[];
   allComplete: boolean;
@@ -33,10 +34,6 @@ export type PackBoardRow = {
   complete: boolean;
   floorGap: number;
 };
-
-function issuedQty(order: Pick<SalesOrder, "partIssues">, partId: string) {
-  return (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
-}
 
 function packBoardOrders(state: PublicState) {
   const byId = new Map<string, SalesOrder>();
@@ -61,24 +58,37 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
   const waitingIds = new Set(waitingPackOrders(state.orders).map((order) => order.id));
   return packBoardOrders(state)
     .map((order) => {
-      const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
-      const gaps = needs
+      const pending = orderPartsPendingAllocate(order, state);
+      const needs = pending.map((line) => ({
+        partId: line.partId,
+        sku: line.sku,
+        name: line.name,
+        spec: line.spec,
+        unit: line.unit,
+        qty: line.need,
+        covered: line.covered,
+      }));
+      const gaps = pending
+        .filter((line) => line.left > 0)
         .map((line) => {
-          const left = Math.max(0, line.qty - issuedQty(order, line.partId));
           const avail = partAvailOf(state, line.partId);
           const onFloor = partsStillWithFloor(state.schedules, state.inbounds, state.workOrders, line.partId);
           return {
-            ...line,
-            left,
+            partId: line.partId,
+            sku: line.sku,
+            name: line.name,
+            spec: line.spec,
+            unit: line.unit,
+            left: line.left,
             avail,
             onFloor,
-            floorGap: Math.max(0, left - avail - onFloor),
+            floorGap: Math.max(0, line.left - avail - onFloor),
           };
-        })
-        .filter((line) => line.left > 0);
+        });
       const readyProducts = productsReadyToAllocate(order, state);
       const allComplete = orderPartsComplete(order, state);
-      const allocatedDone = needs.length > 0 && gaps.length === 0;
+      // 待分配成品都已归账配齐，且订单上确有已分配记录（避免无 BOM/外购被当成「已分配完」）
+      const allocatedDone = pending.length === 0 && (order.partIssues || []).some((item) => item.qty > 0);
       const packableProducts = [
         ...new Set(
           order.lines
@@ -132,6 +142,3 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
     });
 }
 
-export function issuedPartQty(order: Pick<SalesOrder, "partIssues">, partId: string) {
-  return issuedQty(order, partId);
-}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { money } from "@/lib/format";
-import type { Product } from "@/lib/types";
+import type { Customer, Product } from "@/lib/types";
 import { uid } from "@/lib/uid";
 import { useStore } from "./shell";
 import { PageHeader } from "./ui";
@@ -61,6 +61,105 @@ function snapshotOf(input: {
 
 function productLabel(product: { sku: string; name: string }) {
   return product.sku && product.sku !== product.name ? `${product.sku} ${product.name}` : product.name || product.sku;
+}
+
+/** 秒账式选客：搜索已有客户一键带出联系人/地址，也可直接输入新客户名 */
+function CustomerSearch({
+  customers,
+  value,
+  onChange,
+  onPick,
+}: {
+  customers: Customer[];
+  value: string;
+  onChange: (name: string) => void;
+  onPick: (customer: Customer) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const q = (open ? query : value).trim().toLowerCase();
+  const matches = (
+    q ? customers.filter((item) => `${item.name} ${item.contact} ${item.address}`.toLowerCase().includes(q)) : customers
+  ).slice(0, 12);
+  const exact = customers.find((item) => item.name === value.trim());
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  return (
+    <div className="goods-pick" ref={rootRef}>
+      <div className="goods-pick-row">
+        <input
+          value={open ? query : value}
+          placeholder="搜索已有客户，或输入新客户名称"
+          aria-label="客户名称"
+          onFocus={() => {
+            setQuery(value);
+            setOpen(true);
+          }}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            onChange(next);
+            setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Enter" && matches[0]) {
+              event.preventDefault();
+              onPick(matches[0]);
+              onChange(matches[0].name);
+              setOpen(false);
+            }
+          }}
+        />
+      </div>
+      {open ? (
+        <div className="goods-menu">
+          {matches.length === 0 ? (
+            <div className="muted">{value.trim() ? `将新建客户「${value.trim()}」` : "输入名称搜索，或新建客户"}</div>
+          ) : null}
+          {matches.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={item.name === value.trim() ? "on" : ""}
+              onClick={() => {
+                onPick(item);
+                onChange(item.name);
+                setOpen(false);
+              }}
+            >
+              <span className="goods-label">
+                <b>{item.name}</b>
+                <span className="muted" style={{ display: "block", fontWeight: 400 }}>
+                  {[item.contact, item.address].filter(Boolean).join(" · ") || "暂无联系人/地址"}
+                </span>
+              </span>
+            </button>
+          ))}
+          {value.trim() && !exact ? (
+            <button
+              type="button"
+              onClick={() => {
+                onChange(value.trim());
+                setOpen(false);
+              }}
+            >
+              <span className="goods-label">新建客户「{value.trim()}」</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function ProductSearch({
@@ -182,13 +281,22 @@ export function OrderForm({
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     if (!id) {
       const starter = [emptyLine()];
+      const presetName =
+        typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("customer") || "").trim() : "";
+      const preset = presetName ? state.customers.find((item) => item.name === presetName) : undefined;
+      const startName = preset?.name || presetName;
+      const startContact = preset?.contact || "";
+      const startAddress = preset?.address || "";
+      setCustomerName(startName);
+      setContact(startContact);
+      setAddress(startAddress);
       setOrderDate(today);
       setLines(starter);
       setBaseline(
         snapshotOf({
-          customerName: "",
-          contact: "",
-          address: "",
+          customerName: startName,
+          contact: startContact,
+          address: startAddress,
           orderDate: today,
           planDate: "",
           remark: "",
@@ -300,11 +408,10 @@ export function OrderForm({
     patch(key, { variantId, unitPrice: String(variant.salePrice) });
   }
 
-  function fillCustomer() {
-    const found = state!.customers.find((item) => item.name === customerName.trim());
-    if (!found) return;
-    if (!address) setAddress(found.address);
-    if (!contact) setContact(found.contact);
+  function pickCustomer(customer: Customer) {
+    setCustomerName(customer.name);
+    setContact(customer.contact || "");
+    setAddress(customer.address || "");
   }
 
   function payload() {
@@ -406,12 +513,12 @@ export function OrderForm({
         <div className="card-bd grid-3">
           <label className="field">
             <span>客户名称</span>
-            <input list="customer-list" value={customerName} onChange={(event) => setCustomerName(event.target.value)} onBlur={fillCustomer} placeholder="选择或输入新客户" />
-            <datalist id="customer-list">
-              {state.customers.map((item) => (
-                <option key={item.id} value={item.name} />
-              ))}
-            </datalist>
+            <CustomerSearch
+              customers={state.customers}
+              value={customerName}
+              onChange={setCustomerName}
+              onPick={pickCustomer}
+            />
           </label>
           <label className="field">
             <span>销售日期</span>
@@ -423,11 +530,11 @@ export function OrderForm({
           </label>
           <label className="field">
             <span>联系人</span>
-            <input value={contact} onChange={(event) => setContact(event.target.value)} />
+            <input value={contact} onChange={(event) => setContact(event.target.value)} placeholder="可从客户档案带出，也可新建时填写" />
           </label>
           <label className="field wide" style={{ gridColumn: "span 2" }}>
             <span>送货地址</span>
-            <input value={address} onChange={(event) => setAddress(event.target.value)} />
+            <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="可从客户档案带出，保存订单时写入档案" />
           </label>
         </div>
       </div>

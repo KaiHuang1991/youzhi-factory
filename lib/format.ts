@@ -32,10 +32,16 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "已取消",
 };
 
+/** 常用收款账户（秒账风格） */
+export const PAY_ACCOUNTS = ["现金", "微信", "支付宝", "银行转账", "其他"] as const;
+
 export const NAV_EMOJI: Record<string, string> = {
   "/": "🏠",
   "/orders": "🧾",
   "/orders/shipped": "✅",
+  "/customers": "👤",
+  "/receipts": "💰",
+  "/users": "🔑",
   "/products": "📦",
   "/products/bom": "🔗",
   "/schedule": "📋",
@@ -71,7 +77,13 @@ export const OUTBOUND_STATUS_LABEL: Record<OutboundStatus, string> = {
   requested: "待出库",
   shipped: "已送货",
   rejected: "已驳回",
+  cancelled: "已撤回",
 };
+
+export const RETURN_DISPOSITION_LABEL = {
+  hold: "继续占用本单",
+  free: "归入自由库存",
+} as const;
 
 export const LEDGER_LABEL: Record<string, string> = {
   inbound: "入库",
@@ -175,6 +187,14 @@ export function shipBucket(order: Pick<SalesOrder, "lines">) {
   return "partial";
 }
 
+export function returnedBoxesOf(order: Pick<SalesOrder, "lines">) {
+  return order.lines.reduce((sum, line) => sum + (Math.max(0, Number(line.returnedQty) || 0)), 0);
+}
+
+export function hasGoodsReturn(order: Pick<SalesOrder, "lines">) {
+  return returnedBoxesOf(order) > 0;
+}
+
 export function shipLabel(order: Pick<SalesOrder, "lines">) {
   const bucket = shipBucket(order);
   if (bucket === "over") return "超发货";
@@ -184,7 +204,11 @@ export function shipLabel(order: Pick<SalesOrder, "lines">) {
 }
 
 export function paidAmountOf(order: Pick<SalesOrder, "paidAmount">) {
-  return Math.max(0, Number(order.paidAmount) || 0);
+  return Math.max(0, Math.round((Number(order.paidAmount) || 0) * 100) / 100);
+}
+
+export function unpaidAmountOf(order: Pick<SalesOrder, "lines" | "paidAmount">) {
+  return Math.max(0, Math.round((orderAmount(order) - paidAmountOf(order)) * 100) / 100);
 }
 
 export function payBucket(order: Pick<SalesOrder, "lines" | "paidAmount">) {
@@ -407,6 +431,8 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/", label: "工作台", group: "业务" },
     { href: "/orders", label: "销售单", group: "业务" },
     { href: "/orders/shipped", label: "已出库", group: "业务" },
+    { href: "/customers", label: "客户档案", group: "业务" },
+    { href: "/receipts", label: "收款", group: "业务" },
     { href: "/products", label: "产品", group: "资料" },
     { href: "/warehouse/stock", label: "库存查询", group: "仓储" },
     { href: "/warehouse/reservations", label: "占用中", group: "仓储" },
@@ -463,10 +489,14 @@ export function navFor(role: Role): NavItem[] {
         merged.push(item);
       }
     }
+    merged.push({ href: "/users", label: "账号管理", group: "系统" });
     return merged;
   }
   return NAV[role];
 }
+
+/** 可分配的角色（含管理员） */
+export const ASSIGNABLE_ROLES: Role[] = ["sales", "packaging", "machine", "warehouse", "admin"];
 
 export function groupNav(items: NavItem[]) {
   const groups: { name: string; items: NavItem[] }[] = [];
