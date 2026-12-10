@@ -90,7 +90,7 @@ function OrderTable({
             const contract = orderAmount(order);
             const sent = deliveredAmount(order);
             const received = paidAmountOf(order);
-            const unpaid = unpaidAmountOf(order);
+            const unpaid = Math.max(0, contract - received);
             const pay = payBucket(order);
             const ship = shipBucket(order);
             const returned = hasGoodsReturn(order);
