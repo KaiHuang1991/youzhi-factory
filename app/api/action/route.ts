@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { BizError, perform } from "@/lib/store";
-import { readSession } from "@/lib/session";
+import { readSession, refreshSessionCookie } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +14,7 @@ export async function POST(req: Request) {
   }
   try {
     const out = perform(session.userId, session.activeRole, body.type, body.payload || {});
+    refreshSessionCookie(session);
     return NextResponse.json(out);
   } catch (error) {
     if (error instanceof BizError) {

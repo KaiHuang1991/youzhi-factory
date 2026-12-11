@@ -20,6 +20,17 @@ export default function LoginPage() {
 
   useEffect(() => {
     document.title = `登录 · ${COMPANY}`;
+    // 退出后清掉上一账号残留的功能页签，避免换人登录仍能点开
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const key = sessionStorage.key(i);
+        if (key && (key === "yz-tabs" || key.startsWith("yz-tabs:"))) keys.push(key);
+      }
+      for (const key of keys) sessionStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   async function enter(nextUser = username, nextPassword = password) {
@@ -109,29 +120,31 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <details className="login-demo">
-            <summary>演示账号（密码均为 123456）</summary>
-            <div className="login-demo-list">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.username}
-                  type="button"
-                  className="login-demo-chip"
-                  disabled={pending}
-                  onClick={() => {
-                    setUsername(account.username);
-                    setPassword("123456");
-                    void enter(account.username, "123456");
-                  }}
-                >
-                  <b>{account.name}</b>
-                  <span>
-                    {account.role} · {account.username}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </details>
+          {process.env.NEXT_PUBLIC_ALLOW_DEMO_LOGIN === "1" ? (
+            <details className="login-demo">
+              <summary>演示账号（仅开发环境，密码均为 123456）</summary>
+              <div className="login-demo-list">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.username}
+                    type="button"
+                    className="login-demo-chip"
+                    disabled={pending}
+                    onClick={() => {
+                      setUsername(account.username);
+                      setPassword("123456");
+                      void enter(account.username, "123456");
+                    }}
+                  >
+                    <b>{account.name}</b>
+                    <span>
+                      {account.role} · {account.username}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </details>
+          ) : null}
         </section>
       </div>
     </div>

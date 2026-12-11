@@ -22,6 +22,7 @@ import {
   returnedBoxesOf,
   shipBucket,
   shipLabel,
+  shipProgressText,
 } from "@/lib/format";
 import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
 import { orderReadyToPack } from "@/lib/part-demand";
@@ -30,7 +31,7 @@ import { FilterPanel, salesFilterFields } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
 import { PackBoardCard } from "./pack-board";
 import { useStore } from "./shell";
-import { PageHeader } from "./ui";
+import { Empty, PageHeader } from "./ui";
 import type { PublicState, SalesOrder } from "@/lib/types";
 
 function packReady(order: SalesOrder, state: PublicState) {
@@ -40,7 +41,7 @@ function packReady(order: SalesOrder, state: PublicState) {
 function statusCell(order: SalesOrder, state: PublicState) {
   if (orderHasPendingShip(order.id, state.outbounds)) return <span className="mz-mid">等待仓库发货</span>;
   if (packReady(order, state)) return <span className="ready-mark">可包装</span>;
-  if (order.status === "pending_schedule" || order.reschedule) return <span className="mz-bad">待排单</span>;
+  if (order.status === "pending_schedule") return <span className="mz-bad">待排单</span>;
   if (order.status === "schedule_rejected") return <span className="mz-bad">已退回销售</span>;
   if (order.status === "draft") return <span className="muted">草稿</span>;
   const ready = orderReadyLabel(order, state.outbounds);
@@ -50,8 +51,23 @@ function statusCell(order: SalesOrder, state: PublicState) {
   if (ready === "未备齐") return <span className="mz-bad">未备齐</span>;
   if (order.status === "in_production") return <span className="mz-mid">包装中/待入库</span>;
   if (order.status === "production_done") return <span className="ready-mark">已包装入库</span>;
-  if (order.status === "partial_delivered") return <span className="mz-mid">部分发货</span>;
+  if (order.status === "partial_delivered") {
+    return (
+      <span className="mz-mid">
+        部分发货
+        <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
+      </span>
+    );
+  }
   if (order.status === "ready_to_deliver") return <span className="ready-mark">可发货</span>;
+  if (order.status === "fully_delivered") {
+    return (
+      <span className="ready-mark">
+        全部发货
+        <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
+      </span>
+    );
+  }
   return <span>{ORDER_STATUS_LABEL[order.status] || order.status}</span>;
 }
 
@@ -60,11 +76,15 @@ function OrderTable({
   state,
   emptyText,
   showStatus,
+  filtered,
+  onClearFilter,
 }: {
   rows: SalesOrder[];
   state: PublicState;
   emptyText: string;
   showStatus: boolean;
+  filtered?: boolean;
+  onClearFilter?: () => void;
 }) {
   const router = useRouter();
   return (
@@ -77,11 +97,11 @@ function OrderTable({
             <th>日期</th>
             {showStatus ? <th>订单状态</th> : null}
             <th className="num">合同金额</th>
-            <th className="num">已送货</th>
+            <th className="num">已送金额</th>
             <th className="num">未收款</th>
             <th className="num">已收款</th>
             <th>收款状态</th>
-            <th>送货状态</th>
+            <th>发货进度</th>
             <th>制单人</th>
           </tr>
         </thead>
@@ -126,7 +146,17 @@ function OrderTable({
           {rows.length === 0 ? (
             <tr>
               <td colSpan={showStatus ? 11 : 10}>
-                <div className="empty">{emptyText}</div>
+                <Empty
+                  action={
+                    filtered && onClearFilter ? (
+                      <button type="button" className="btn btn-sm" onClick={onClearFilter}>
+                        清空筛选
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  {emptyText}
+                </Empty>
               </td>
             </tr>
           ) : null}
@@ -155,12 +185,18 @@ export function OrdersPage() {
   const openView = pageOf(openRows, openPage);
   const doneView = pageOf(doneRows, donePage);
   const fields = salesFilterFields(hints);
+  const isFiltering = filtering(values);
+  const clearFilter = () => {
+    setValues({});
+    setOpenPage(1);
+    setDonePage(1);
+  };
 
   return (
     <div>
       <PageHeader
         title="销售单"
-        desc="上方未完成订单（含订单状态）；下方已完成订单。侧栏角标为未完成数量。单号按 YZ + 日期 + 当日流水。"
+        desc="发货进度各部门一致：列表「发货进度」显示已送箱数（如已送 12/24 箱）。上方未完成、下方已完成；侧栏角标为未完成数量。"
         extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null}
       />
       {role === "packaging" || role === "admin" ? <PackBoardCard /> : null}
@@ -173,11 +209,7 @@ export function OrdersPage() {
           setOpenPage(1);
           setDonePage(1);
         }}
-        onClear={() => {
-          setValues({});
-          setOpenPage(1);
-          setDonePage(1);
-        }}
+        onClear={clearFilter}
       />
       <div className="card">
         <div className="card-hd">未完成订单 · {openView.total}</div>
@@ -185,7 +217,9 @@ export function OrdersPage() {
           rows={openView.slice}
           state={state}
           showStatus
-          emptyText={filtering(values) ? "没有符合条件的未完成订单" : "当前没有未完成订单"}
+          filtered={isFiltering}
+          onClearFilter={clearFilter}
+          emptyText={isFiltering ? "没有符合条件的未完成订单（筛没了）" : "当前没有未完成订单"}
         />
         <ListFoot total={openView.total} page={openView.current} pages={openView.pages} onPage={setOpenPage} />
       </div>
@@ -195,7 +229,9 @@ export function OrdersPage() {
           rows={doneView.slice}
           state={state}
           showStatus={false}
-          emptyText={filtering(values) ? "没有符合条件的已完成订单" : "还没有已完成订单"}
+          filtered={isFiltering}
+          onClearFilter={clearFilter}
+          emptyText={isFiltering ? "没有符合条件的已完成订单（筛没了）" : "还没有已完成订单"}
         />
         <ListFoot total={doneView.total} page={doneView.current} pages={doneView.pages} onPage={setDonePage} />
       </div>

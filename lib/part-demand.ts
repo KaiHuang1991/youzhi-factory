@@ -46,7 +46,7 @@ export type PartRollup = {
 };
 
 export function waitingPackOrders<T extends { status: string; reschedule?: boolean }>(orders: T[]) {
-  return orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule);
+  return orders.filter((order) => order.status === "pending_schedule" || order.status === "schedule_rejected");
 }
 
 function issuedQtyOf(order: Pick<NeedOrder, "partIssues">, partId: string) {

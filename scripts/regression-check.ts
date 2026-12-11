@@ -54,21 +54,21 @@ async function main() {
   let res = perform(admin.id, "admin", "user.save", {
     username: "salesb",
     name: "业务乙",
-    password: "abcd",
+    password: "abcdef",
     roles: ["sales"],
   });
   const salesBId = res.result!.id;
-  const salesB = authenticate("salesb", "abcd");
+  const salesB = authenticate("salesb", "abcdef");
   assert(!!salesB && salesB.name === "业务乙", "新建业务账号可登录");
   expectThrow(
-    () => perform(sales.id, "sales", "user.save", { username: "x", name: "x", password: "abcd", roles: ["sales"] }),
+    () => perform(sales.id, "sales", "user.save", { username: "x", name: "x", password: "abcdef", roles: ["sales"] }),
     "管理员",
     "非管理员不能建账号",
   );
   res = perform(admin.id, "admin", "user.disable", { id: salesBId, disabled: true });
-  assert(authenticate("salesb", "abcd") === null, "停用后不能登录");
+  assert(authenticate("salesb", "abcdef") === null, "停用后不能登录");
   perform(admin.id, "admin", "user.disable", { id: salesBId, disabled: false });
-  assert(!!authenticate("salesb", "abcd"), "重新启用可登录");
+  assert(!!authenticate("salesb", "abcdef"), "重新启用可登录");
 
   // —— 业务订单隔离 ——
   res = perform(sales.id, "sales", "order.save", {

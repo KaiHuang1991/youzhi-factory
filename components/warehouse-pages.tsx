@@ -43,7 +43,27 @@ function qtyFromLedgerNote(entry: LedgerEntry) {
   return entry.deltaOnHand || n;
 }
 
-/** 库存流水展示：订单 / 业务员 / 产品 / 出入数量（兼容旧流水） */
+/** 从流水备注提炼可读原因（去掉入库单号前缀时仍保留关键语义） */
+function ledgerReasonOf(entry: LedgerEntry) {
+  const note = (entry.note || "").trim();
+  if (note) {
+    if (/超额|公共库存|自由库存/.test(note)) return note;
+    if (/本单可出货池|不进公共库存/.test(note)) return note;
+    if (/退货/.test(note)) return note;
+    if (/占用|释放/.test(note)) return note;
+    if (/手改|调整|盘点|改库存/.test(note)) return note;
+    if (/备货/.test(note)) return note;
+    return note;
+  }
+  if (entry.type === "adjust") return "手改成品库存";
+  if (entry.type === "reserve") return "订单占用库存";
+  if (entry.type === "release") return "释放订单占用";
+  if (entry.type === "inbound") return entry.refType === "return" ? "退货回仓" : "入库（未注明明细）";
+  if (entry.type === "outbound") return "出库扣减库存";
+  return "—";
+}
+
+/** 库存流水展示：订单 / 业务员 / 产品 / 出入数量 / 原因（兼容旧流水） */
 function ledgerViewOf(entry: LedgerEntry, state: PublicState) {
   let orderId = "";
   let orderNo = "—";
@@ -92,9 +112,19 @@ function ledgerViewOf(entry: LedgerEntry, state: PublicState) {
       const order = state.orders.find((item) => item.id === ticket.orderId);
       salesName = order?.creatorName || ticket.requestedByName || "—";
     }
+  } else if (entry.refType === "return") {
+    const ret = state.returns.find((item) => item.id === entry.refId || item.returnNo === entry.refId);
+    if (ret) {
+      orderId = ret.orderId;
+      orderNo = ret.orderNo;
+      const order = state.orders.find((item) => item.id === ret.orderId);
+      salesName = order?.creatorName || entry.actor || "—";
+    } else {
+      salesName = entry.actor || "—";
+    }
   }
 
-  return { orderId, orderNo, salesName, productName, qty };
+  return { orderId, orderNo, salesName, productName, qty, reason: ledgerReasonOf(entry) };
 }
 
 function fmtQty(qty: number) {
@@ -744,20 +774,34 @@ export function StockPage() {
   }
   const canEdit = can(role, ["warehouse"]);
   const finishedWh = state.warehouses.filter((item) => item.kind === "finished");
+  // 本单入库在 orderPool，不进公共 onHand；汇总后与占用一起显示在仓库库存里
+  const poolByVariant = new Map<string, number>();
+  for (const order of state.orders) {
+    for (const line of order.lines) {
+      if (line.orderPool <= 0) continue;
+      poolByVariant.set(line.variantId, (poolByVariant.get(line.variantId) || 0) + line.orderPool);
+    }
+  }
   const variantRows = state.products.flatMap((product) =>
     product.variants.map((variant) => {
       const stock = state.stocks.find((item) => item.itemType === "variant" && item.itemId === variant.id && item.warehouseId === product.warehouseId);
-      return { product, variant, stock, warehouseId: product.warehouseId };
+      const onHand = stock?.onHand || 0;
+      const reserved = stock?.reserved || 0;
+      const orderPool = poolByVariant.get(variant.id) || 0;
+      const warehouseQty = onHand + orderPool;
+      const occupied = reserved + orderPool;
+      const avail = onHand - reserved;
+      return { product, variant, stock, warehouseId: product.warehouseId, onHand, reserved, orderPool, warehouseQty, occupied, avail };
     }),
-  ).filter(({ product, variant, stock, warehouseId }) => {
-    if (!textHit(product.sku, queryOf(stockFilter, "sku"))) return false;
-    if (!textHit(product.name, queryOf(stockFilter, "name"))) return false;
-    if (!textHit(variant.color, queryOf(stockFilter, "color"))) return false;
-    if (stockFilter.warehouseId && warehouseId !== stockFilter.warehouseId) return false;
-    const onHand = stock?.onHand || 0;
-    if (stockFilter.stock === "low" && !(onHand < variant.stockLower)) return false;
-    if (stockFilter.stock === "has" && onHand <= 0) return false;
-    if (stockFilter.stock === "empty" && onHand !== 0) return false;
+  ).filter((row) => {
+    if (!textHit(row.product.sku, queryOf(stockFilter, "sku"))) return false;
+    if (!textHit(row.product.name, queryOf(stockFilter, "name"))) return false;
+    if (!textHit(row.variant.color, queryOf(stockFilter, "color"))) return false;
+    if (stockFilter.warehouseId && row.warehouseId !== stockFilter.warehouseId) return false;
+    if (stockFilter.stock === "low" && !(row.warehouseQty < row.variant.stockLower)) return false;
+    if (stockFilter.stock === "has" && row.warehouseQty <= 0) return false;
+    if (stockFilter.stock === "empty" && row.warehouseQty !== 0) return false;
+    if (stockFilter.stock === "occupied" && row.occupied <= 0) return false;
     return true;
   });
   const pools = state.orders.flatMap((order) =>
@@ -770,7 +814,7 @@ export function StockPage() {
     .map((entry) => ({ entry, view: ledgerViewOf(entry, state) }))
     .filter(({ entry, view }) => {
       const q = queryOf(ledgerFilter, "note");
-      if (q && !textHit(entry.note, q) && !textHit(view.orderNo, q) && !textHit(view.salesName, q) && !textHit(view.productName, q)) return false;
+      if (q && !textHit(entry.note, q) && !textHit(view.reason, q) && !textHit(view.orderNo, q) && !textHit(view.salesName, q) && !textHit(view.productName, q)) return false;
       return dateHit(entry.at, ledgerFilter.from || "", ledgerFilter.to || "");
     });
   const variantView = pageOf(variantRows, variantPage);
@@ -810,7 +854,7 @@ export function StockPage() {
     <div>
       <PageHeader
         title="库存查询"
-        desc="点「改」再编辑成品库存或下限；占用库存由订单决定不可改；可用数量 = 成品库存 − 占用库存。"
+        desc="仓库库存含公共库存与本单已入库；占用含订单预留和本单池；可用 = 公共库存 − 预留。点「改」只改公共库存。"
       />
       <div className="card">
         <div className="card-hd">成品</div>
@@ -829,6 +873,7 @@ export function StockPage() {
               options: [
                 { value: "low", label: "低于下限" },
                 { value: "has", label: "有库存" },
+                { value: "occupied", label: "有占用" },
                 { value: "empty", label: "无库存" },
               ],
             },
@@ -851,36 +896,36 @@ export function StockPage() {
                 <th>名称</th>
                 <th>颜色</th>
                 <th>仓库</th>
-                <th className="num">成品库存</th>
-                <th className="num">占用库存</th>
-                <th className="num">可用数量</th>
+                <th className="num" title="公共库存 + 本单已入库">仓库库存</th>
+                <th className="num" title="订单预留 + 本单池，不可手改">占用数量</th>
+                <th className="num" title="公共库存 − 预留">可用数量</th>
                 <th className="num">下限</th>
               </tr>
             </thead>
             <tbody>
-              {variantView.slice.map(({ product, variant, stock, warehouseId }) => {
-                const onHand = stock?.onHand || 0;
-                const reserved = stock?.reserved || 0;
+              {variantView.slice.map((row) => {
+                const { product, variant, warehouseId, onHand, reserved, orderPool, warehouseQty, occupied } = row;
                 const editingOnHand = editing?.variantId === variant.id && editing.field === "onHand";
                 const editingLower = editing?.variantId === variant.id && editing.field === "stockLower";
                 const shownOnHand = editingOnHand ? Number(editing.value || 0) : onHand;
+                const shownWarehouse = shownOnHand + orderPool;
                 const avail = shownOnHand - reserved;
                 const lower = editingLower ? Number(editing.value || 0) : variant.stockLower;
-                const lowStock = onHand < variant.stockLower;
+                const lowStock = warehouseQty < variant.stockLower;
                 return (
                   <tr key={variant.id} className={lowStock ? "stock-low" : undefined}>
                     <td>{product.sku}</td>
                     <td>{product.name}</td>
                     <td>{variant.color}</td>
                     <td>{state.warehouses.find((item) => item.id === warehouseId)?.name}</td>
-                    <td className="num">
+                    <td className="num" title={orderPool > 0 ? `公共 ${onHand} + 本单池 ${orderPool}` : "公共库存"}>
                       {editingOnHand ? (
                         <span className="stock-edit-row">
                           <input
                             className="qty-input"
                             inputMode="numeric"
                             autoFocus
-                            aria-label={`${product.sku} ${variant.color}成品库存`}
+                            aria-label={`${product.sku} ${variant.color}公共库存`}
                             disabled={busy}
                             value={editing.value}
                             onChange={(event) => setEditing({ ...editing, value: event.target.value.replace(/[^\d]/g, "") })}
@@ -898,19 +943,25 @@ export function StockPage() {
                         </span>
                       ) : (
                         <span className="stock-cell">
-                          <span className="stock-val">{onHand}</span>
+                          <span className="stock-val">{shownWarehouse}</span>
                           {canEdit ? (
-                            <button className="stock-edit-btn" type="button" disabled={busy} onClick={() => startEdit(variant.id, "onHand", onHand)}>
+                            <button
+                              className="stock-edit-btn"
+                              type="button"
+                              disabled={busy}
+                              title="只改公共库存；本单池随订单出入库变化"
+                              onClick={() => startEdit(variant.id, "onHand", onHand)}
+                            >
                               改
                             </button>
                           ) : null}
                         </span>
                       )}
                     </td>
-                    <td className="num" title="由订单占用自动汇总，不可手改">
-                      <span className="stock-val">{reserved}</span>
+                    <td className={occupied > 0 ? "num mz-mid" : "num"} title={orderPool > 0 ? `预留 ${reserved} + 本单池 ${orderPool}` : "订单预留"}>
+                      <span className="stock-val">{occupied}</span>
                     </td>
-                    <td className={avail < lower ? "num low" : "num"} title="成品库存 − 占用库存">
+                    <td className={avail < lower ? "num low" : "num"} title="公共库存 − 预留">
                       <span className="stock-val">{avail}</span>
                     </td>
                     <td className="num">
@@ -1028,7 +1079,7 @@ export function StockPage() {
           plain
           idPrefix="ledger"
           fields={[
-            { type: "text", key: "note", label: "单号 / 业务员 / 产品", placeholder: "请输入关键词" },
+            { type: "text", key: "note", label: "单号 / 原因 / 产品", placeholder: "请输入关键词" },
             { type: "dates", from: "from", to: "to", label: "日期" },
           ]}
           values={ledgerFilter}
@@ -1051,6 +1102,7 @@ export function StockPage() {
                 <th>业务员</th>
                 <th>产品名称</th>
                 <th className="num">出/入库数量</th>
+                <th>原因</th>
               </tr>
             </thead>
             <tbody>
@@ -1068,11 +1120,14 @@ export function StockPage() {
                   <td>{view.salesName}</td>
                   <td>{view.productName}</td>
                   <td className="num">{fmtQty(view.qty)}</td>
+                  <td className="ledger-reason" title={view.reason}>
+                    {view.reason}
+                  </td>
                 </tr>
               ))}
               {ledgerView.total === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty">{filtering(ledgerFilter) ? "没有符合条件的流水" : "还没有库存流水"}</div>
                   </td>
                 </tr>

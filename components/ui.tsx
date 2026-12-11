@@ -3,8 +3,13 @@
 import type { ReactNode } from "react";
 import { colorFill } from "@/lib/format";
 
-export function Loading() {
-  return <div className="loading">正在加载…</div>;
+export function Loading({ text = "正在加载…" }: { text?: string }) {
+  return (
+    <div className="loading">
+      <span className="spinner" aria-hidden />
+      <span>{text}</span>
+    </div>
+  );
 }
 
 export function SearchBox({ value, onChange, placeholder = "搜索单号" }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
@@ -23,18 +28,33 @@ export function PageHeader({ title, desc, extra }: { title: string; desc?: strin
   );
 }
 
-const SETTLED_STATUS = new Set([
+const KNOWN_TAGS = new Set([
   "draft",
+  "pending_schedule",
+  "pending",
+  "requested",
+  "schedule_rejected",
+  "rejected",
+  "cancelled",
+  "ready_to_deliver",
+  "in_progress",
+  "in_production",
+  "done_pending_inbound",
   "production_done",
+  "partial",
+  "partial_delivered",
   "fully_delivered",
-  "closed",
   "completed",
   "confirmed",
   "shipped",
+  "closed",
+  "over",
+  "await",
 ]);
 
 export function Tag({ value, label }: { value: string; label: string }) {
-  return <span className={SETTLED_STATUS.has(value) ? undefined : "mz-bad"}>{label}</span>;
+  const tone = KNOWN_TAGS.has(value) ? value : "pending";
+  return <span className={`tag tag-${tone}`}>{label}</span>;
 }
 
 export function ColorDot({ color, bare }: { color: string; bare?: boolean }) {
@@ -105,6 +125,33 @@ export function ReasonDialog({
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="empty-text">{children}</div>
+      {action ? <div className="empty-action">{action}</div> : null}
+    </div>
+  );
+}
+
+export function ToastStack({
+  items,
+  onClose,
+}: {
+  items: { id: number; kind: "ok" | "err"; text: string }[];
+  onClose: (id: number) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="toast-stack" aria-live="polite">
+      {items.map((item) => (
+        <div key={item.id} className={`toast toast-${item.kind}`}>
+          <span>{item.text}</span>
+          <button type="button" onClick={() => onClose(item.id)} aria-label="关闭">
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }

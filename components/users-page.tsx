@@ -49,6 +49,7 @@ export function UsersPage() {
     if (!draft.username.trim()) return notify("请填写登录名");
     if (!draft.name.trim()) return notify("请填写姓名");
     if (!draft.id && !draft.password.trim()) return notify("新建账号请设置密码");
+    if (draft.password.trim() && draft.password.trim().length < 6) return notify("密码至少 6 位");
     if (draft.roles.length === 0) return notify("请至少勾选一个角色");
     const done = await act(
       "user.save",
@@ -209,7 +210,7 @@ export function UsersPage() {
               type="password"
               value={draft.password}
               onChange={(event) => setDraft({ ...draft, password: event.target.value })}
-              placeholder={draft.id ? "不修改请留空" : "至少 4 位"}
+              placeholder={draft.id ? "不修改请留空" : "至少 6 位"}
               autoComplete="new-password"
             />
           </label>

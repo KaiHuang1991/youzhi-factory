@@ -22,7 +22,30 @@ const STAGE_OPTIONS: { value: ScheduleStage; label: string }[] = [
 ];
 
 function lineText(name: string, qty: number, unit: string, got: number) {
-  return got >= qty ? `${name} ${qty}${unit} 已入库` : `${name} ${qty}${unit}`;
+  if (got <= 0) return `${name} ${qty}${unit}`;
+  if (got >= qty) return `${name} ${qty}${unit} 已入库`;
+  return `${name} ${got}/${qty}${unit}`;
+}
+
+/** 按一楼已入库数量汇总排单完成百分比（超额入库按计划量封顶） */
+function inboundProgress(lines: { partId: string; qty: number }[], got: Record<string, number>) {
+  const need = lines.reduce((sum, line) => sum + Math.max(0, line.qty), 0);
+  const received = lines.reduce((sum, line) => sum + Math.min(Math.max(0, line.qty), Math.max(0, got[line.partId] || 0)), 0);
+  const pct = need <= 0 ? 0 : Math.min(100, Math.round((received / need) * 100));
+  return { need, received, pct };
+}
+
+function InboundProgressBar({ pct, received, need }: { pct: number; received: number; need: number }) {
+  return (
+    <div className="progress-cell" title={`已入库 ${received} / 计划 ${need}`}>
+      <div className="progress-bar" aria-hidden>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <span className={pct >= 100 ? "ready-mark" : pct > 0 ? "muted" : "muted"}>
+        {pct}%{need > 0 ? ` · ${received}/${need}` : ""}
+      </span>
+    </div>
+  );
 }
 
 function issuedQty(order: { partIssues?: { partId: string; qty: number }[] }, partId: string) {
@@ -251,27 +274,34 @@ export function SchedulePage() {
                 <th>单号</th>
                 <th>日期</th>
                 <th>配件</th>
+                <th>入库进度</th>
                 <th>状态</th>
                 <th>制单人</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
-              {view.slice.map((row) => (
-                <tr key={row.ticket.id} className="click" {...rowClick(() => router.push(`/schedule/${row.ticket.id}`))}>
-                  <td className="strong">{row.ticket.scheduleNo}</td>
-                  <td>{row.ticket.scheduleDate}</td>
-                  <td>{row.ticket.lines.map((line) => lineText(line.name, line.qty, line.unit, row.got[line.partId] || 0)).join("，") || "—"}</td>
-                  <td className={scheduleStageClass(row.current)}>{SCHEDULE_STAGE_LABEL[row.current]}</td>
-                  <td>{row.ticket.creatorName}</td>
-                  <td>
-                    <Link href={`/schedule/${row.ticket.id}`}>查看</Link>
-                  </td>
-                </tr>
-              ))}
+              {view.slice.map((row) => {
+                const progress = inboundProgress(row.ticket.lines, row.got);
+                return (
+                  <tr key={row.ticket.id} className="click" {...rowClick(() => router.push(`/schedule/${row.ticket.id}`))}>
+                    <td className="strong">{row.ticket.scheduleNo}</td>
+                    <td>{row.ticket.scheduleDate}</td>
+                    <td>{row.ticket.lines.map((line) => lineText(line.name, line.qty, line.unit, row.got[line.partId] || 0)).join("，") || "—"}</td>
+                    <td>
+                      <InboundProgressBar pct={progress.pct} received={progress.received} need={progress.need} />
+                    </td>
+                    <td className={scheduleStageClass(row.current)}>{SCHEDULE_STAGE_LABEL[row.current]}</td>
+                    <td>{row.ticket.creatorName}</td>
+                    <td>
+                      <Link href={`/schedule/${row.ticket.id}`}>查看</Link>
+                    </td>
+                  </tr>
+                );
+              })}
               {view.total === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <div className="empty">{stage ? "没有符合条件的排单" : "还没有交给一楼的配件排单"}</div>
                   </td>
                 </tr>

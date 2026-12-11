@@ -4,15 +4,15 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, unfinishedOrders } from "@/lib/format";
+import { COMPANY, DEPT_LABEL, NAV_EMOJI, ROLE_LABEL, groupNav, navFor, pathAllowed, unfinishedOrders } from "@/lib/format";
 import { boardCounts } from "@/lib/machine-board";
 import { partsInboundBadge, packagingOrdersBadge, schedulePackagingBadge } from "@/lib/schedule-doc";
 import type { PublicState, Role } from "@/lib/types";
 import { watchTableResize } from "./table-resize";
-import { Modal } from "./ui";
+import { Loading, Modal, ToastStack } from "./ui";
 import { WorkspaceView, tabTitle } from "./workspace";
 
-type Flash = { kind: "ok" | "err"; text: string } | null;
+type ToastItem = { id: number; kind: "ok" | "err"; text: string };
 type ActResult = { ok: true; result?: Record<string, string> } | { ok: false };
 type LeaveGuard = { href: string; message: string };
 
@@ -24,6 +24,8 @@ interface StoreContext {
   notify: (text: string, kind?: "ok" | "err") => void;
   setLeaveGuard: (guard: LeaveGuard | null) => void;
   requestLeave: (next: () => void) => void;
+  /** 用新地址替换当前页签（新建单保存后打开详情） */
+  replaceTab: (href: string) => void;
 }
 
 const Ctx = createContext<StoreContext | null>(null);
@@ -38,14 +40,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [state, setState] = useState<PublicState | null>(null);
-  const [flash, setFlash] = useState<Flash>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [tabs, setTabs] = useState<string[]>([pathname]);
   const [leaveGuard, setLeaveGuardState] = useState<LeaveGuard | null>(null);
   const [leavePrompt, setLeavePrompt] = useState<null | { message: string; next: () => void }>(null);
+  const [idleWarn, setIdleWarn] = useState(false);
   const leaveGuardRef = useRef<LeaveGuard | null>(null);
   const lock = useRef(false);
   const skipPath = useRef(true);
+  const lastActiveRef = useRef(Date.now());
+  const toastId = useRef(1);
 
   const setLeaveGuard = useCallback((guard: LeaveGuard | null) => {
     leaveGuardRef.current = guard;
@@ -67,9 +72,23 @@ export function Shell({ children }: { children: ReactNode }) {
     next();
   }, [pathname, setLeaveGuard]);
 
+  const replaceTab = useCallback(
+    (href: string) => {
+      if (!href || href === pathname) return;
+      setLeaveGuard(null);
+      setTabs((current) => {
+        const next = current.map((item) => (item === pathname ? href : item)).filter((item, index, list) => list.indexOf(item) === index);
+        return next.includes(href) ? next : [...next, href];
+      });
+      router.replace(href);
+    },
+    [pathname, router, setLeaveGuard],
+  );
+
   const refresh = useCallback(async () => {
     const res = await fetch("/api/state", { cache: "no-store" });
     if (res.status === 401) {
+      clearAllTabs();
       await fetch("/api/auth/logout", { method: "POST" });
       location.href = "/login";
       return;
@@ -77,12 +96,40 @@ export function Shell({ children }: { children: ReactNode }) {
     setState(await res.json());
   }, []);
 
+  const pushToast = useCallback((text: string, kind: "ok" | "err" = "err") => {
+    const id = toastId.current++;
+    setToasts((current) => [...current.slice(-4), { id, kind, text }]);
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((item) => item.id !== id));
+    }, kind === "ok" ? 2800 : 4200);
+  }, []);
+
   useEffect(() => {
-    refresh().catch(() => setFlash({ kind: "err", text: "数据加载失败" }));
+    refresh().catch(() => pushToast("数据加载失败", "err"));
     const onFocus = () => refresh().catch(() => undefined);
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  }, [refresh, pushToast]);
+
+  // 登录态 1 小时：空闲约 50 分钟提示先保存，避免编辑中途被踢
+  useEffect(() => {
+    const bump = () => {
+      lastActiveRef.current = Date.now();
+      setIdleWarn(false);
+    };
+    const onPointer = () => bump();
+    const onKey = () => bump();
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActiveRef.current > 50 * 60 * 1000) setIdleWarn(true);
+    }, 30_000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   useEffect(() => {
     refresh().catch(() => undefined);
@@ -102,25 +149,47 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, [pathname, state?.me.activeRole]);
 
+  // 按当前登录人 + 身份过滤标签；换账号/换身份不再带上别人的页签
   useEffect(() => {
-    const saved = readTabs();
-    if (!saved.includes(pathname)) saved.push(pathname);
-    setTabs(saved);
-    // Restore once. Later navigations only append the current page.
+    if (!state?.me) return;
+    clearLegacyTabs();
+    const role = state.me.activeRole;
+    const userKey = `${state.me.id}:${role}`;
+    const saved = readTabs(userKey).filter((href) => pathAllowed(role, href));
+    const next = saved.length ? saved : ["/"];
+    if (!pathAllowed(role, pathname)) {
+      setTabs(["/"]);
+      writeTabs(userKey, ["/"]);
+      if (pathname !== "/") router.replace("/");
+      return;
+    }
+    if (!next.includes(pathname)) next.push(pathname);
+    setTabs(next);
+    writeTabs(userKey, next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [state?.me.id, state?.me.activeRole]);
 
   useEffect(() => {
     if (skipPath.current) {
       skipPath.current = false;
       return;
     }
-    setTabs((current) => (current.includes(pathname) ? current : [...current, pathname]));
-  }, [pathname]);
+    if (!state?.me) return;
+    if (!pathAllowed(state.me.activeRole, pathname)) {
+      router.replace("/");
+      return;
+    }
+    setTabs((current) => {
+      const next = current.includes(pathname) ? current : [...current, pathname];
+      writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
+      return next;
+    });
+  }, [pathname, router, state?.me]);
 
   useEffect(() => {
-    sessionStorage.setItem(TAB_KEY, JSON.stringify(tabs));
-  }, [tabs]);
+    if (!state?.me) return;
+    writeTabs(`${state.me.id}:${state.me.activeRole}`, tabs);
+  }, [tabs, state?.me]);
 
   useEffect(() => watchTableResize(document.body), []);
 
@@ -128,7 +197,6 @@ export function Shell({ children }: { children: ReactNode }) {
     if (lock.current) return { ok: false };
     lock.current = true;
     setBusy(true);
-    setFlash(null);
     try {
       const res = await fetch("/api/action", {
         method: "POST",
@@ -136,29 +204,33 @@ export function Shell({ children }: { children: ReactNode }) {
         body: JSON.stringify({ type, payload: payload || {} }),
       });
       if (res.status === 401) {
+        clearAllTabs();
         location.href = "/login";
         return { ok: false };
       }
       const data = await res.json();
       if (!res.ok) {
-        setFlash({ kind: "err", text: data.error || "操作失败" });
+        pushToast(data.error || "操作失败", "err");
         return { ok: false };
       }
       setState(data.state);
-      if (okMessage) setFlash({ kind: "ok", text: okMessage });
+      if (okMessage) pushToast(okMessage, "ok");
       return { ok: true, result: data.result };
     } catch {
-      setFlash({ kind: "err", text: "网络异常，请重试" });
+      pushToast("网络异常，请重试", "err");
       return { ok: false };
     } finally {
       lock.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [pushToast]);
 
-  const notify = useCallback((text: string, kind: "ok" | "err" = "err") => {
-    setFlash({ kind, text });
-  }, []);
+  const notify = useCallback(
+    (text: string, kind: "ok" | "err" = "err") => {
+      pushToast(text, kind);
+    },
+    [pushToast],
+  );
 
   useEffect(() => {
     if (!leaveGuard) return;
@@ -171,11 +243,12 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [leaveGuard]);
 
   const value = useMemo(
-    () => ({ state, busy, refresh, act, notify, setLeaveGuard, requestLeave }),
-    [state, busy, refresh, act, notify, setLeaveGuard, requestLeave],
+    () => ({ state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab }),
+    [state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab],
   );
   const role = state?.me.activeRole;
   const nav = role ? groupNav(navFor(role)) : [];
+  const visibleTabs = role ? tabs.filter((href) => pathAllowed(role, href)) : tabs;
   const lowPartCount = state
     ? state.parts.filter((part) => {
         const stock = state.stocks.find((row) => row.itemType === "part" && row.itemId === part.id && row.warehouseId === part.warehouseId);
@@ -202,11 +275,15 @@ export function Shell({ children }: { children: ReactNode }) {
       body: JSON.stringify({ role: next }),
     });
     if (!res.ok) {
-      setFlash({ kind: "err", text: "切换身份失败" });
+      pushToast("切换身份失败", "err");
       return;
     }
-    setState(await res.json());
+    const nextState = await res.json();
+    setState(nextState);
+    const key = `${nextState.me.id}:${next}`;
+    clearLegacyTabs();
     setTabs(["/"]);
+    writeTabs(key, ["/"]);
     router.push("/");
   }
 
@@ -233,6 +310,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   function goTo(href: string) {
     if (href === pathname) return;
+    if (state?.me && !pathAllowed(state.me.activeRole, href)) {
+      pushToast("当前身份不能打开这个功能", "err");
+      return;
+    }
     requestLeave(() => router.push(href));
   }
 
@@ -342,6 +423,12 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             </div>
             <div className="top-actions">
+              {busy ? (
+                <span className="busy-chip" aria-live="polite">
+                  <span className="spinner spinner-sm" aria-hidden />
+                  处理中…
+                </span>
+              ) : null}
               {state && state.me.roles.length > 1 ? (
                 <label className="muted" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   当前身份
@@ -358,6 +445,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className="btn btn-sm"
                 type="button"
                 onClick={async () => {
+                  clearAllTabs();
                   await fetch("/api/auth/logout", { method: "POST" });
                   location.href = "/login";
                 }}
@@ -366,13 +454,25 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </header>
-          {tabs.length > 0 ? (
+          {visibleTabs.length > 0 ? (
             <div className="tabbar" role="tablist" aria-label="已打开的页面">
-              {tabs.map((href) => {
+              {visibleTabs.map((href) => {
                 const title = tabTitle(href, state);
                 const on = href === pathname;
                 return (
-                  <div key={href} className={on ? "tab on" : "tab"} role="tab" aria-selected={on}>
+                  <div
+                    key={href}
+                    className={on ? "tab on" : "tab"}
+                    role="tab"
+                    aria-selected={on}
+                    ref={
+                      on
+                        ? (node) => {
+                            node?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+                          }
+                        : undefined
+                    }
+                  >
                     <button type="button" className="tab-name" onClick={() => goTo(href)}>
                       {title}
                     </button>
@@ -385,28 +485,29 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
           <div className="content">
-            {flash ? (
-              <div className={`banner banner-${flash.kind}`}>
-                <span>{flash.text}</span>
-                <button type="button" onClick={() => setFlash(null)} aria-label="关闭提示">
+            {idleWarn ? (
+              <div className="banner banner-err">
+                <span>已较久未操作，登录即将过期。请先保存正在编辑的内容，点任意处可继续（操作会自动续期）。</span>
+                <button type="button" onClick={() => setIdleWarn(false)} aria-label="关闭提示">
                   ×
                 </button>
               </div>
             ) : null}
             {state ? (
-              tabs.map((href) => (
+              visibleTabs.map((href) => (
                 <div key={href} className={href === pathname ? "tab-pane" : "tab-pane off"} hidden={href !== pathname}>
-                  <Suspense fallback={<div className="loading">正在打开…</div>}>
+                  <Suspense fallback={<Loading text="正在打开…" />}>
                     <WorkspaceView href={href} />
                   </Suspense>
                 </div>
               ))
             ) : (
-              <div className="loading">正在加载业务数据…</div>
+              <Loading text="正在加载业务数据…" />
             )}
           </div>
         </div>
       </div>
+      <ToastStack items={toasts} onClose={(id) => setToasts((current) => current.filter((item) => item.id !== id))} />
       {leavePrompt ? (
         <Modal title="尚未保存" onClose={() => setLeavePrompt(null)}>
           <p style={{ margin: "0 0 16px", lineHeight: 1.6 }}>{leavePrompt.message}</p>
@@ -433,14 +534,49 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 const TAB_KEY = "yz-tabs";
+const TAB_KEY_PREFIX = "yz-tabs:";
 
-function readTabs() {
+function tabStorageKey(userKey: string) {
+  return `${TAB_KEY_PREFIX}${userKey}`;
+}
+
+function readTabs(userKey: string) {
   try {
-    const raw = sessionStorage.getItem(TAB_KEY);
+    const raw = sessionStorage.getItem(tabStorageKey(userKey));
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is string => typeof item === "string" && item.startsWith("/"));
   } catch {
     return [];
+  }
+}
+
+function writeTabs(userKey: string, tabs: string[]) {
+  try {
+    sessionStorage.setItem(tabStorageKey(userKey), JSON.stringify(tabs));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+function clearLegacyTabs() {
+  try {
+    sessionStorage.removeItem(TAB_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearAllTabs() {
+  try {
+    clearLegacyTabs();
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const key = sessionStorage.key(i);
+      if (key && (key === TAB_KEY || key.startsWith(TAB_KEY_PREFIX))) keys.push(key);
+    }
+    for (const key of keys) sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
   }
 }

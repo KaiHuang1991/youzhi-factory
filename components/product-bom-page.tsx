@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { can } from "@/lib/format";
+import { can, partLabel, productLabel } from "@/lib/format";
 import { filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import type { Part, ProductPart } from "@/lib/types";
 import { uid } from "@/lib/uid";
@@ -124,7 +124,7 @@ export function ProductBomPage() {
   }
 
   const rows = state.products.filter((product) => {
-    if (!textHit(`${product.sku} ${product.name}`, queryOf(values, "product"))) return false;
+    if (!textHit(productLabel(product.sku, product.name), queryOf(values, "product"))) return false;
     const bom = product.bom || [];
     if (values.link === "yes" && bom.length === 0) return false;
     if (values.link === "no" && bom.length > 0) return false;
@@ -176,7 +176,13 @@ export function ProductBomPage() {
           defaultOpen
           idPrefix="bom"
           fields={[
-            { type: "text", key: "product", label: "成品", placeholder: "货号或名称", options: unique(state.products.map((item) => `${item.sku} ${item.name}`)) },
+            {
+              type: "text",
+              key: "product",
+              label: "成品",
+              placeholder: "货号或名称",
+              options: unique(state.products.map((item) => productLabel(item.sku, item.name))),
+            },
             { type: "text", key: "part", label: "配件", placeholder: "已关联的配件" },
             {
               type: "select",
@@ -216,7 +222,7 @@ export function ProductBomPage() {
                   .map((link) => {
                     const part = state.parts.find((item) => item.id === link.partId);
                     if (!part) return null;
-                    return `${part.sku} ${part.name}${part.spec ? ` ${part.spec}` : ""} ×${link.qty}`;
+                    return `${partLabel(part.sku, part.name, part.spec)} ×${link.qty}`;
                   })
                   .filter(Boolean);
                 const open = editingId === product.id;
@@ -248,7 +254,7 @@ export function ProductBomPage() {
           <div className="card-bd">
             <div style={{ marginBottom: 8 }}>
               <b>
-                {editing.sku} {editing.name}
+                {productLabel(editing.sku, editing.name)}
               </b>
               <span className="muted"> · 当前已关联 {(editing.bom || []).length} 种配件</span>
             </div>

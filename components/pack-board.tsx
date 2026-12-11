@@ -6,6 +6,19 @@ import { can } from "@/lib/format";
 import { buildPackBoardRows } from "@/lib/pack-board";
 import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
+import { Empty } from "./ui";
+
+function gapText(gaps: { name: string; left: number; unit: string; floorGap: number; avail: number }[]) {
+  return gaps
+    .map((line) =>
+      line.floorGap > 0
+        ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
+        : line.avail < line.left
+          ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
+          : `${line.name} ${line.left}${line.unit}`,
+    )
+    .join("，");
+}
 
 export function PackBoardCard() {
   const { state } = useStore();
@@ -55,22 +68,14 @@ export function PackBoardCard() {
                   <td>
                     {canPackNow ? (
                       <>
-                        <span className="ready-mark">
-                          {allocatedDone ? "可安排包装" : "可先包装单款"}：{packableProducts.join("、")}
-                        </span>
+                        <span className="status-dot ok">{allocatedDone ? "可安排包装" : "可先包装单款"}</span>
+                        <div className="muted" style={{ marginTop: 4 }}>
+                          {packableProducts.join("、")}
+                        </div>
                         {gaps.length > 0 ? (
-                          <div className="low" style={{ marginTop: 4 }}>
-                            其余还缺分配：
-                        {gaps
-                          .map((line) =>
-                            line.floorGap > 0
-                              ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                              : line.avail < line.left
-                                ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
-                                : `${line.name} ${line.left}${line.unit}`,
-                          )
-                          .join("，")}
-                      </div>
+                          <div className="status-dot warn" style={{ marginTop: 4 }} title={gapText(gaps)}>
+                            其余还缺
+                          </div>
                         ) : null}
                         {!allocatedDone && partialAlloc ? (
                           <div className="muted" style={{ marginTop: 4 }}>
@@ -79,37 +84,22 @@ export function PackBoardCard() {
                         ) : null}
                       </>
                     ) : allComplete ? (
-                      <span className="ready-mark">配件齐全可分配</span>
+                      <span className="status-dot ok">配件齐全可分配</span>
                     ) : partialAlloc ? (
                       <>
-                        <span className="ready-mark">部分可分配：{readyProducts.map((item) => item.label).join("、")}</span>
+                        <span className="status-dot ok">部分可分配</span>
+                        <div className="muted" style={{ marginTop: 4 }}>
+                          {readyProducts.map((item) => item.label).join("、")}
+                        </div>
                         {gaps.length > 0 ? (
-                          <div className="low" style={{ marginTop: 4 }}>
-                            其余还缺：
-                            {gaps
-                              .map((line) =>
-                                line.floorGap > 0
-                                  ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                                  : line.avail < line.left
-                                    ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
-                                    : `${line.name} ${line.left}${line.unit}`,
-                              )
-                              .join("，")}
+                          <div className="status-dot warn" style={{ marginTop: 4 }} title={gapText(gaps)}>
+                            其余还缺
                           </div>
                         ) : null}
                       </>
                     ) : (
-                      <span className="low">
-                        还缺：
-                        {gaps
-                          .map((line) =>
-                            line.floorGap > 0
-                              ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
-                              : line.avail < line.left
-                                ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
-                                : `${line.name} ${line.left}${line.unit}（库存已够，待分配）`,
-                          )
-                          .join("，") || "—"}
+                      <span className="status-dot bad" title={gapText(gaps) || undefined}>
+                        还缺{gaps.length ? ` · ${gaps.length} 项` : ""}
                       </span>
                     )}
                   </td>
@@ -120,15 +110,10 @@ export function PackBoardCard() {
                   </td>
                   <td>
                     {can(role, ["packaging"]) ? (
-                      <span className="links">
-                        {canPackNow ? (
-                          <Link className="btn btn-sm btn-primary" href={`/orders/${order.id}`} title={`去安排：${packableProducts.join("、")}`}>
-                            去包装
-                          </Link>
-                        ) : null}
+                      <span className="row-actions">
                         {!allocatedDone && (readyProducts.length > 0 || allComplete) ? (
                           <Link
-                            className="btn btn-sm btn-primary"
+                            className="btn btn-sm"
                             href={`/orders/${order.id}#schedule`}
                             title={
                               allComplete
@@ -144,15 +129,16 @@ export function PackBoardCard() {
                             <Link className="btn btn-sm" href="/schedule" title="库存不够，先到排单安排一楼">
                               去排单
                             </Link>
-                          ) : gaps.some((line) => line.avail < line.left) ? (
-                            <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="库存不够，等一楼入库或查看缺口">
+                          ) : (
+                            <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="进入订单查看缺口">
                               查看
                             </Link>
-                          ) : (
-                            <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="进入订单查看缺口并分配">
-                              去分配
-                            </Link>
                           )
+                        ) : null}
+                        {canPackNow ? (
+                          <Link className="btn btn-sm btn-primary" href={`/orders/${order.id}`} title={`去安排：${packableProducts.join("、")}`}>
+                            去包装
+                          </Link>
                         ) : null}
                       </span>
                     ) : canPackNow || !complete ? (
@@ -167,7 +153,7 @@ export function PackBoardCard() {
             {view.total === 0 ? (
               <tr>
                 <td colSpan={6}>
-                  <div className="empty">没有待分配或可包装的订单（单款齐了也会出现在这里）</div>
+                  <Empty>没有待分配或可包装的订单（单款齐了也会出现在这里）</Empty>
                 </td>
               </tr>
             ) : null}

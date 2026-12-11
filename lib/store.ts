@@ -7,9 +7,12 @@ import {
   lineUncovered,
   openForOrderQty,
   ORDER_STATUS_LABEL,
+  scheduleApplied,
   shanghaiDay,
   shanghaiStamp,
+  shipProgressText,
 } from "./format";
+import { hashPassword, isHashedPassword, verifyPassword } from "./password";
 import { issuedCoveredForProduct } from "./schedule-doc";
 import {
   jsonFallbackPath,
@@ -90,9 +93,27 @@ function loadJsonFile(): DB | null {
   return null;
 }
 
+function migratePlainPasswords(db: DB) {
+  let changed = false;
+  for (const user of db.users) {
+    if (!user.password || isHashedPassword(user.password)) continue;
+    user.password = hashPassword(user.password);
+    changed = true;
+  }
+  return changed;
+}
+
 function normalizeDb(db: DB) {
   ensureReceipts(db);
   ensureReturns(db);
+  let changed = migratePlainPasswords(db);
+  // 已停用「再排单」：清掉历史待确认标记
+  for (const order of db.orders) {
+    if (!order.reschedule) continue;
+    order.reschedule = false;
+    changed = true;
+  }
+  if (changed) save(db);
   return db;
 }
 
@@ -190,6 +211,10 @@ function createReceipt(db: DB, user: Actor, payload: Record<string, any>) {
   if (order.status === "cancelled") throw new BizError("已取消的订单不能收款");
   const amount = price(payload.amount, "收款金额");
   if (amount <= 0) throw new BizError("收款金额必须大于 0");
+  const contract = Math.round(order.lines.reduce((sum, line) => sum + line.boxCount * line.packQty * line.unitPrice, 0) * 100) / 100;
+  const paid = order.paidAmount || 0;
+  const unpaid = Math.round((contract - paid) * 100) / 100;
+  if (amount > unpaid + 0.001) throw new BizError(`收款不能超过未收金额 ${unpaid.toFixed(2)} 元`);
   const payDate = dayString(payload.payDate, "收款日期", true);
   const account = text(payload.account) || "现金";
   const remark = text(payload.remark);
@@ -311,9 +336,9 @@ function upsertCustomer(db: DB, name: string, address: string, contact: string) 
     customer = { id: uid("c"), name: trimmed, address: address.trim(), contact: contact.trim() };
     db.customers.push(customer);
   } else {
-    // 秒账式：下单填写的联系人/地址写回档案（有新值就更新）
-    if (address.trim()) customer.address = address.trim();
-    if (contact.trim()) customer.contact = contact.trim();
+    // 已有档案只补空字段，避免一名业务改写其他人共用客户资料
+    if (!customer.address && address.trim()) customer.address = address.trim();
+    if (!customer.contact && contact.trim()) customer.contact = contact.trim();
   }
   return customer;
 }
@@ -348,7 +373,10 @@ function saveCustomer(db: DB, user: Actor, payload: Record<string, any>) {
     customer.address = address;
     customer.contact = contact;
     for (const order of db.orders) {
-      if (order.customerId === id) order.customerName = name;
+      if (order.customerId !== id) continue;
+      // 业务员改名只同步自己的单，避免牵连他人订单客户名
+      if (user.activeRole === "sales" && order.creatorId !== user.id) continue;
+      order.customerName = name;
     }
     return { id: customer.id };
   }
@@ -383,8 +411,25 @@ function syncDeliveryStatus(order: SalesOrder) {
   if (["partial_delivered", "closed"].includes(order.status) && !order.awaitingInbound) order.status = "fully_delivered";
 }
 
+/** 待仓库确认的包装入库（本单份额），算作已覆盖，避免再排单重复安排 */
+function pendingPackForOrder(db: DB, orderId: string, lineId: string) {
+  let qty = 0;
+  for (const ticket of db.inbounds) {
+    if (ticket.orderId !== orderId || ticket.source !== "pack") continue;
+    if (ticket.status !== "pending" && ticket.status !== "partial") continue;
+    for (const row of ticket.lines) {
+      if (row.orderLineId !== lineId) continue;
+      const planned = row.forOrderQty || 0;
+      const got = row.actualForOrder ?? (ticket.status === "pending" ? 0 : planned);
+      qty += Math.max(0, planned - got);
+    }
+  }
+  return qty;
+}
+
 function lineGap(db: DB, order: SalesOrder, line: OrderLine) {
-  return lineUncovered(line, openForOrderQty(db.workOrders, order.id, line.id));
+  const open = openForOrderQty(db.workOrders, order.id, line.id) + pendingPackForOrder(db, order.id, line.id);
+  return lineUncovered(line, open);
 }
 
 function orderGap(db: DB, order: SalesOrder) {
@@ -473,9 +518,22 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       if (old.productId !== product.id || old.variantId !== variant.id || old.warehouseId !== warehouseId) {
         throw new BizError(`${old.color} 已经排单或送货，不能改产品、颜色或仓库`);
       }
-      if (boxCount < old.reservedRemaining) throw new BizError(`${old.color} 箱数不能少于仍占用的 ${old.reservedRemaining} 箱`);
+      const covered =
+        old.deliveredQty +
+        old.reservedRemaining +
+        old.orderPool +
+        openForOrderQty(db.workOrders, order.id, old.id) +
+        pendingPackForOrder(db, order.id, old.id);
+      if (boxCount < covered) {
+        throw new BizError(`${old.color} 箱数不能少于已覆盖的 ${covered} 箱（含占用/本单池/待入库/已送）`);
+      }
+      // 已排单后不允许改单价，避免送货金额与收款对不上
+      const nextPrice = scheduleApplied(order.status) ? old.unitPrice : unitPrice;
       kept.add(old.id);
-      return blankLine({ ...old, boxCount, unitPrice, remark: text(raw.remark) });
+      return blankLine({ ...old, boxCount, unitPrice: nextPrice, remark: text(raw.remark) });
+    }
+    if (scheduleApplied(order.status) && !old) {
+      throw new BizError("已排单后不能再新增产品行，请新建销售单");
     }
     return blankLine({
       id: text(raw.id) || uid("l"),
@@ -573,7 +631,25 @@ function cancelOrder(db: DB, user: Actor, id: string, reason: string) {
       });
       line.reservedRemaining = 0;
     }
-    // 本单池不占公共库存，清空即可；超额入库进了公共库存，需扣回
+    // 本单池原先不在公共库存：删除时退回公共库存，避免成品凭空消失
+    if (line.orderPool > 0) {
+      const stock = getStock(db, "variant", line.variantId, line.warehouseId, line.productId);
+      stock.onHand += line.orderPool;
+      ledger(db, {
+        type: "inbound",
+        itemType: "variant",
+        itemId: line.variantId,
+        warehouseId: line.warehouseId,
+        deltaOnHand: line.orderPool,
+        deltaReserved: 0,
+        refType: "order",
+        refId: order.id,
+        actor: user.name,
+        note: `${order.orderNo} 删除，本单池退回公共库存 ${line.color} ${line.orderPool} 箱`,
+      });
+      line.orderPool = 0;
+    }
+    // 超额入库进了公共库存，需扣回
     if (line.receivedExcess > 0) {
       const stock = getStock(db, "variant", line.variantId, line.warehouseId, line.productId);
       const avail = stock.onHand - stock.reserved;
@@ -595,7 +671,6 @@ function cancelOrder(db: DB, user: Actor, id: string, reason: string) {
       });
       line.receivedExcess = 0;
     }
-    line.orderPool = 0;
     line.receivedForOrder = 0;
     line.qtyFromStock = 0;
     line.qtyToProduce = 0;
@@ -712,7 +787,7 @@ function savePartMakes(db: DB, order: SalesOrder, raw: unknown, append = false) 
 }
 
 function saveProductBom(db: DB, user: Actor, payload: Record<string, any>) {
-  if (!allow(user.activeRole, ["packaging", "sales", "machine"])) throw new BizError("只有三楼、销售或机器房可以关联配件");
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以关联配件");
   const product = db.products.find((item) => item.id === payload.productId);
   if (!product) throw new BizError("产品不存在");
   const items = Array.isArray(payload.items) ? payload.items : [];
@@ -1470,20 +1545,15 @@ function declineReschedule(db: DB, user: Actor, orderId: string, reason: string)
 }
 
 function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
-  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以确认再排单");
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以继续安排包装");
   const order = mustOrder(db, String(payload.orderId || ""));
-  // 仅「首轮暂缓未排的成品行」可不用销售再排单；加箱等缺口仍要销售提交再排单
-  const deferredUnscheduled = order.lines.some(
-    (line) => line.qtyToProduce === 0 && line.qtyFromStock === 0 && lineGap(db, order, line) > 0,
-  );
-  if (!order.reschedule && !deferredUnscheduled) throw new BizError("销售还没有提交再排单");
-  if (
-    !order.reschedule &&
-    deferredUnscheduled &&
-    !["in_production", "ready_to_deliver", "production_done", "partial_delivered"].includes(order.status)
-  ) {
-    throw new BizError("销售还没有提交再排单");
+  if (["draft", "pending_schedule", "schedule_rejected", "cancelled", "closed"].includes(order.status)) {
+    throw new BizError("当前状态请用首次「安排包装」，不能走继续包装");
   }
+  if (!order.lines.some((line) => lineGap(db, order, line) > 0)) {
+    throw new BizError("没有还要排的箱数");
+  }
+  order.reschedule = false;
   const inputs = Array.isArray(payload.lines) ? payload.lines : [];
   const planned = new Map<string, number>();
   const adds: { line: OrderLine; from: number; produce: number; gap: number }[] = [];
@@ -1538,7 +1608,7 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
       refType: "order",
       refId: order.id,
       actor: user.name,
-      note: `${order.orderNo} 再排单占用 ${line.color} ${item.from} 箱`,
+      note: `${order.orderNo} 继续包装占用 ${line.color} ${item.from} 箱`,
     });
   }
 
@@ -1576,12 +1646,12 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
     .map((item) => `${item.line.color} 再占用 ${item.from}，再包装 ${item.produce}`)
     .join("；");
   const withParts = [summary, partText ? `配件已分配：${partText}` : ""].filter(Boolean).join("。");
-  pushEvent(order, user.name, "再排单确认", withParts || "再排单确认");
+  pushEvent(order, user.name, "继续包装", withParts || "继续安排包装");
   if (inboundId) {
     const ticket = db.inbounds.find((item) => item.id === inboundId);
-    notify(db, ["warehouse", "packaging", "sales"], "待入库", `${order.orderNo} 再排单已安排包装，请仓库确认入库 ${ticket?.ticketNo}。${withParts}`, `/warehouse/inbound/${inboundId}`);
+    notify(db, ["warehouse", "packaging", "sales"], "待入库", `${order.orderNo} 已继续安排包装，请仓库确认入库 ${ticket?.ticketNo}。${withParts}`, `/warehouse/inbound/${inboundId}`);
   } else {
-    notify(db, ["sales", "warehouse"], "待出库", `${order.orderNo} 再排单已占用库存，可以继续出库。${withParts}`, `/orders/${order.id}`);
+    notify(db, ["sales", "warehouse"], "待出库", `${order.orderNo} 已继续占用库存，可以继续出库。${withParts}`, `/orders/${order.id}`);
   }
   closeReadyWorkOrders(db, user.name, order);
   return { inboundId };
@@ -2148,9 +2218,7 @@ function applyShip(db: DB, user: Actor, order: SalesOrder, planned: ReturnType<t
 }
 
 function shipProgress(order: SalesOrder) {
-  const required = order.lines.reduce((sum, line) => sum + line.boxCount, 0);
-  const delivered = order.lines.reduce((sum, line) => sum + line.deliveredQty, 0);
-  return `已送 ${delivered}/${required} 箱`;
+  return shipProgressText(order);
 }
 
 function refreshOrderShipStatus(order: SalesOrder, db: DB) {
@@ -3157,6 +3225,7 @@ function deletePartInbound(db: DB, user: Actor, id: string) {
 function closeOrder(db: DB, user: Actor, id: string) {
   if (!allow(user.activeRole, ["sales"])) throw new BizError("只有销售可以关闭订单");
   const order = mustOrder(db, id);
+  assertSalesOwnsOrder(user, order);
   if (order.status !== "fully_delivered") throw new BizError("全部交付后才能关闭");
   order.status = "closed";
   pushEvent(order, user.name, "关闭", "订单关闭");
@@ -3293,6 +3362,8 @@ function transferReservation(db: DB, user: Actor, payload: Record<string, any>) 
   if (qty <= 0) throw new BizError("调度数量必须大于 0");
   const sourceOrder = mustOrder(db, String(payload.sourceOrderId || ""));
   const targetOrder = mustOrder(db, String(payload.targetOrderId || ""));
+  assertSalesOwnsOrder(user, sourceOrder);
+  assertSalesOwnsOrder(user, targetOrder);
   if (sourceOrder.id === targetOrder.id && String(payload.sourceLineId) === String(payload.targetLineId)) {
     throw new BizError("不能调度到同一行");
   }
@@ -3402,6 +3473,7 @@ function reserveFromStock(db: DB, user: Actor, payload: Record<string, any>) {
   const qty = int(payload.qty, "占用数量");
   if (qty <= 0) throw new BizError("占用数量必须大于 0");
   const order = mustOrder(db, String(payload.orderId || ""));
+  assertSalesOwnsOrder(user, order);
   if (!isOrderUnfinished(order)) throw new BizError("只能占用到未完结订单");
   const line = order.lines.find((item) => item.id === String(payload.lineId || ""));
   if (!line) throw new BizError("订单行不存在");
@@ -3449,6 +3521,7 @@ function reserveFromStock(db: DB, user: Actor, payload: Record<string, any>) {
 function markRead(db: DB, user: Actor, id: string) {
   const note = db.notifications.find((item) => item.id === id);
   if (!note) return;
+  if (!noticeVisible(db, user, user.activeRole, note)) return;
   if (!note.readBy.includes(user.id)) note.readBy.push(user.id);
 }
 
@@ -3608,18 +3681,18 @@ function saveUser(db: DB, user: Actor, payload: Record<string, any>) {
     target.name = name;
     target.roles = roles;
     if (password.trim()) {
-      if (password.trim().length < 4) throw new BizError("密码至少 4 位");
-      target.password = password.trim();
+      if (password.trim().length < 6) throw new BizError("密码至少 6 位");
+      target.password = hashPassword(password.trim());
     }
     return { id: target.id };
   }
 
   if (!password.trim()) throw new BizError("新建账号请设置密码");
-  if (password.trim().length < 4) throw new BizError("密码至少 4 位");
+  if (password.trim().length < 6) throw new BizError("密码至少 6 位");
   const created = {
     id: uid("u"),
     username,
-    password: password.trim(),
+    password: hashPassword(password.trim()),
     name,
     roles,
   };
@@ -3643,8 +3716,16 @@ function setUserDisabled(db: DB, user: Actor, payload: Record<string, any>) {
 
 export function authenticate(username: string, password: string) {
   const db = load();
-  const user = db.users.find((item) => item.username === username && item.password === password);
+  const login = String(username || "").trim().toLowerCase();
+  const pass = String(password || "");
+  const user = db.users.find((item) => item.username.toLowerCase() === login);
   if (!user || user.disabled) return null;
+  if (!verifyPassword(pass, user.password)) return null;
+  // 明文密码登录成功后升级为哈希
+  if (!isHashedPassword(user.password)) {
+    user.password = hashPassword(pass);
+    save(db);
+  }
   return { id: user.id, username: user.username, name: user.name, roles: user.roles };
 }
 
@@ -3727,6 +3808,7 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
         throw new BizError("无权校正配件分配");
       }
       const order = mustOrder(db, String(payload.orderId || ""));
+      assertSalesOwnsOrder(actor, order);
       const returnedParts = reconcilePartIssuesAfterHoldMove(db, actor, order);
       refreshOrderAfterHoldMove(db, order);
       if (returnedParts.length) {
@@ -3739,14 +3821,9 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       result = confirmSchedule(db, actor, payload);
       break;
     case "schedule.request":
-      requestReschedule(db, actor, String(payload.id || ""));
-      break;
     case "schedule.cancelRequest":
-      cancelReschedule(db, actor, String(payload.id || ""));
-      break;
     case "schedule.decline":
-      declineReschedule(db, actor, String(payload.orderId || ""), String(payload.reason || ""));
-      break;
+      throw new BizError("再排单功能已停用");
     case "schedule.add":
       result = addSchedule(db, actor, payload);
       break;
@@ -4004,12 +4081,12 @@ export function seed(): DB {
   const db: DB = {
     version: SCHEMA,
     users: [
-      { id: "u_sales", username: "sales", password: "123456", name: "黄佳萍", roles: ["sales"] },
-      { id: "u_pack", username: "pack", password: "123456", name: "林包装", roles: ["packaging"] },
-      { id: "u_machine", username: "machine", password: "123456", name: "周机修", roles: ["machine"] },
-      { id: "u_wh", username: "warehouse", password: "123456", name: "陈仓管", roles: ["warehouse"] },
-      { id: "u_admin", username: "admin", password: "123456", name: "系统管理员", roles: ["admin"] },
-      { id: "u_lead", username: "lead", password: "123456", name: "李主管", roles: ["sales", "packaging", "machine", "warehouse"] },
+      { id: "u_sales", username: "sales", password: hashPassword("123456"), name: "黄佳萍", roles: ["sales"] },
+      { id: "u_pack", username: "pack", password: hashPassword("123456"), name: "林包装", roles: ["packaging"] },
+      { id: "u_machine", username: "machine", password: hashPassword("123456"), name: "周机修", roles: ["machine"] },
+      { id: "u_wh", username: "warehouse", password: hashPassword("123456"), name: "陈仓管", roles: ["warehouse"] },
+      { id: "u_admin", username: "admin", password: hashPassword("123456"), name: "系统管理员", roles: ["admin"] },
+      { id: "u_lead", username: "lead", password: hashPassword("123456"), name: "李主管", roles: ["sales", "packaging", "machine", "warehouse"] },
     ],
     customers: [
       { id: "c_le", name: "乐嘉", address: demo.address, contact: demo.contact },

@@ -158,41 +158,25 @@ async function main() {
   });
   order = orderOf(res.state, "o_demo");
   assert(order.status === "partial_delivered" && order.lines[0].boxCount === 6 && order.lines[0].deliveredQty === 5, "more boxes reopens");
+  // 已送 5 箱后不能改少到 4；已排单后改单价也不再生效（仍用原价）
+  await fails(
+    () =>
+      perform(sales.id, "sales", "order.save", {
+        ...edited,
+        remark: "改少箱数",
+        lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 4, unitPrice: 2.8, warehouseId: "wh_fg" }],
+      }),
+    "不能少于已覆盖",
+  );
   res = perform(sales.id, "sales", "order.save", {
     ...edited,
-    remark: "改少箱数",
-    lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 4, unitPrice: 2.8, warehouseId: "wh_fg" }],
-  });
-  order = orderOf(res.state, "o_demo");
-  assert(order.status === "fully_delivered" && order.lines[0].boxCount === 4 && order.lines[0].deliveredQty === 5, "over shipped");
-  res = perform(sales.id, "sales", "order.save", {
-    ...edited,
-    remark: "改单价",
-    lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 5, unitPrice: 3.1, warehouseId: "wh_fg" }],
-  });
-  order = orderOf(res.state, "o_demo");
-  assert(order.status === "fully_delivered" && order.lines[0].deliveredQty === 5 && order.lines[0].qtyFromStock === 2 && order.lines[0].qtyToProduce === 10 && order.lines[0].unitPrice === 3.1, "edit keeps progress");
-  await fails(() => perform(sales.id, "sales", "schedule.request", { id: "o_demo" }), "没有还要排的箱数");
-  res = perform(sales.id, "sales", "order.save", {
-    ...edited,
-    remark: "再加一箱给三楼",
+    remark: "改单价无效",
     lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 6, unitPrice: 3.1, warehouseId: "wh_fg" }],
   });
   order = orderOf(res.state, "o_demo");
-  assert(order.status === "partial_delivered" && order.lines[0].deliveredQty === 5, "sixth box waits");
-  await fails(
-    () =>
-      perform(pack.id, "packaging", "schedule.add", {
-        orderId: "o_demo",
-        lines: [{ lineId: "l_demo", qtyFromStock: 0, qtyToProduce: 1 }],
-      }),
-    "还没有提交再排单",
-  );
-  res = perform(sales.id, "sales", "schedule.request", { id: "o_demo" });
-  assert(orderOf(res.state, "o_demo").reschedule, "asked packaging");
-  res = perform(pack.id, "packaging", "schedule.decline", { orderId: "o_demo", reason: "先不排" });
-  assert(!orderOf(res.state, "o_demo").reschedule && orderOf(res.state, "o_demo").status === "partial_delivered", "declined keeps delivery");
-  res = perform(sales.id, "sales", "schedule.request", { id: "o_demo" });
+  assert(order.lines[0].unitPrice === 2.8 && order.lines[0].boxCount === 6, "price locked after schedule");
+  // 再排单已停用；包装可直接对缺口继续安排包装
+  await fails(() => perform(sales.id, "sales", "schedule.request", { id: "o_demo" }), "再排单功能已停用");
   perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 120 });
   perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120 });
   perform(pack.id, "packaging", "schedule.allocate", { orderId: "o_demo" });
@@ -394,7 +378,7 @@ async function main() {
   await fails(() => perform(pack.id, "packaging", "part.inboundDelete", { id: nippleInId }), "只有机器房");
   await fails(() => perform(machine.id, "machine", "part.inboundDelete", { id: nippleInId }), "不能删除");
 
-  await fails(() => perform(wh.id, "warehouse", "product.bom", { productId: "p_ab8005", items: [{ partId: "part_nipple", qty: 1 }] }), "只有三楼");
+  await fails(() => perform(wh.id, "warehouse", "product.bom", { productId: "p_ab8005", items: [{ partId: "part_nipple", qty: 1 }] }), "只有产品包装");
   res = perform(pack.id, "packaging", "product.bom", {
     productId: "p_ab8005",
     items: [
@@ -664,15 +648,11 @@ async function main() {
   perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 144 * 7 });
   perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 144 * 7 });
   perform(pack.id, "packaging", "schedule.allocate", { orderId: holdA });
-  perform(pack.id, "packaging", "schedule.confirm", {
+  res = perform(pack.id, "packaging", "schedule.confirm", {
     orderId: holdA,
     lines: [{ lineId: holdALine, qtyFromStock: 4, qtyToProduce: 0 }],
   });
-  perform(pack.id, "packaging", "schedule.allocate", { orderId: holdB });
-  res = perform(pack.id, "packaging", "schedule.confirm", {
-    orderId: holdB,
-    lines: [{ lineId: holdBLine, qtyFromStock: 0, qtyToProduce: 3 }],
-  });
+  // B 先不安排包装入库，否则待入库会盖住缺口，无法再接收调度
   assert(orderOf(res.state, holdA).lines[0].reservedRemaining === 4, "A held 4");
   assert(stock(res.state, "v_ab_green").reserved === 4, "green reserved 4");
   const reservedBefore = stock(res.state, "v_ab_green").reserved;
@@ -709,14 +689,7 @@ async function main() {
   });
   const holdC = res.result!.id;
   const holdCLine = orderOf(res.state, holdC).lines[0].id;
-  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 144 * 2 });
-  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 144 * 2 });
-  perform(pack.id, "packaging", "schedule.allocate", { orderId: holdC });
-  res = perform(pack.id, "packaging", "schedule.confirm", {
-    orderId: holdC,
-    lines: [{ lineId: holdCLine, qtyFromStock: 0, qtyToProduce: 2 }],
-  });
-  // 公共可用：onHand - reserved；补货进公共
+  // C 保持待排单缺货，用公共库存占用；勿先开包装待入库，否则缺口会被盖住
   const green = stock(res.state, "v_ab_green");
   const availBefore = green.onHand - green.reserved;
   res = perform(wh.id, "warehouse", "stock.setFinished", {

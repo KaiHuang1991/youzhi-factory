@@ -15,6 +15,7 @@ backups/
 *.log
 .env
 .env.local
+data/.session-secret
 *.tsbuildinfo
 scripts/mz-photo-cache/
 scripts/mz-sw-images/

@@ -263,7 +263,7 @@ export function OrderForm({
   onCancel?: () => void;
   onSaved?: (orderId: string) => void;
 }) {
-  const { state, act, busy, notify, setLeaveGuard, requestLeave } = useStore();
+  const { state, act, busy, notify, setLeaveGuard, requestLeave, replaceTab } = useStore();
   const router = useRouter();
   const pathname = usePathname();
   const [customerName, setCustomerName] = useState("");
@@ -443,6 +443,11 @@ export function OrderForm({
     const done = await act("order.save", { ...payload(), submit }, submit ? "订单已提交，等待包装排单" : "订单已保存");
     if (!done.ok) return;
     const savedId = done.result?.id || id;
+    if (!savedId) {
+      notify("保存成功，请到销售单列表打开");
+      router.push("/orders");
+      return;
+    }
     const nextSnap = snapshotOf({
       customerName,
       contact,
@@ -459,7 +464,8 @@ export function OrderForm({
       return;
     }
     if (embedded) return;
-    router.push(`/orders/${savedId}`);
+    // 新建/提交后直接打开该单详情，并换掉「新建销售单」页签
+    replaceTab(`/orders/${savedId}`);
   }
 
   function cancelEdit() {

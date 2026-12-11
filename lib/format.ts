@@ -191,15 +191,24 @@ export function returnedBoxesOf(order: Pick<SalesOrder, "lines">) {
   return order.lines.reduce((sum, line) => sum + (Math.max(0, Number(line.returnedQty) || 0)), 0);
 }
 
+/** 有退货且尚未补发齐：全部/超发货后不再标「有退货」 */
 export function hasGoodsReturn(order: Pick<SalesOrder, "lines">) {
-  return returnedBoxesOf(order) > 0;
+  if (returnedBoxesOf(order) <= 0) return false;
+  const ship = shipBucket(order);
+  return ship !== "full" && ship !== "over";
+}
+
+/** 各部门订单模块共用的发货箱数进度，如「已送 12/24 箱」 */
+export function shipProgressText(order: Pick<SalesOrder, "lines">) {
+  return `已送 ${sumBoxes(order, "deliveredQty")}/${sumBoxes(order, "boxCount")} 箱`;
 }
 
 export function shipLabel(order: Pick<SalesOrder, "lines">) {
   const bucket = shipBucket(order);
-  if (bucket === "over") return "超发货";
-  if (bucket === "full") return "全部送货";
-  if (bucket === "partial") return "部分送货";
+  const progress = shipProgressText(order);
+  if (bucket === "over") return `超发货 · ${progress}`;
+  if (bucket === "full") return `全部送货 · ${progress}`;
+  if (bucket === "partial") return `部分送货 · ${progress}`;
   return "未送货";
 }
 
@@ -382,8 +391,20 @@ export function ordersNeedingVariant(
 export function productLabel(sku: string, name: string) {
   const s = (sku || "").trim();
   const n = (name || "").trim();
-  if (s && n && s !== n) return `${s} ${n}`;
-  return n || s;
+  if (!s) return n;
+  if (!n) return s;
+  // 货号与名称相同（或名称已以货号开头）时不再拼两次
+  if (s.toLowerCase() === n.toLowerCase()) return n;
+  if (n.toLowerCase().startsWith(`${s.toLowerCase()} `) || n.toLowerCase().startsWith(`${s.toLowerCase()}-`)) return n;
+  return `${s} ${n}`;
+}
+
+export function partLabel(sku: string, name: string, spec = "") {
+  const base = productLabel(sku, name);
+  const sp = (spec || "").trim();
+  if (!sp) return base;
+  if (base.toLowerCase().includes(sp.toLowerCase())) return base;
+  return `${base} ${sp}`;
 }
 
 export function orderReadyLabel(
@@ -493,6 +514,21 @@ export function navFor(role: Role): NavItem[] {
     return merged;
   }
   return NAV[role];
+}
+
+/** 当前身份是否允许打开该路径（含销售单详情等子页） */
+export function pathAllowed(role: Role, href: string) {
+  if (!href || href === "/") return true;
+  const path = href.split("?")[0] || href;
+  // 一楼侧栏是 /production/queue 等，详情页在 /production/:id，需一并放行
+  if ((role === "machine" || role === "admin") && (path === "/production" || path.startsWith("/production/"))) {
+    return true;
+  }
+  const bases = navFor(role)
+    .map((item) => item.href)
+    .filter((item) => item && item !== "/")
+    .sort((a, b) => b.length - a.length);
+  return bases.some((base) => path === base || path.startsWith(`${base}/`));
 }
 
 /** 可分配的角色（含管理员） */
