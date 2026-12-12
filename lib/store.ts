@@ -13,7 +13,7 @@ import {
   shipProgressText,
 } from "./format";
 import { hashPassword, isHashedPassword, verifyPassword } from "./password";
-import { issuedCoveredForProduct } from "./schedule-doc";
+import { issuedCoveredForProduct, scheduleAccepted } from "./schedule-doc";
 import {
   jsonFallbackPath,
   loadSnapshot,
@@ -1036,13 +1036,22 @@ function scheduleAllIn(db: DB, schedule: PartSchedule) {
   return schedule.lines.length > 0 && schedule.lines.every((line) => scheduleReceivedQty(db, schedule.id, line.partId) >= line.qty);
 }
 
+function assertScheduleLinesCoverReceived(db: DB, scheduleId: string, lines: PartSchedule["lines"]) {
+  for (const line of lines) {
+    const got = scheduleReceivedQty(db, scheduleId, line.partId);
+    if (line.qty < got) throw new BizError(`${line.name} 不能少于已入库 ${got}${line.unit}`);
+  }
+}
+
 function savePartSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以排单");
   const lines = scheduleLines(db, payload.lines);
   const note = text(payload.note);
   let doc = payload.id ? scheduleList(db).find((item) => item.id === String(payload.id)) : undefined;
   if (payload.id && !doc) throw new BizError("排单不存在");
-  if (doc && doc.status !== "draft") throw new BizError("已经排给一楼，不能再改");
+  if (doc && scheduleAccepted(db.workOrders, doc.id)) {
+    throw new BizError("一楼已接单，不能再改排单");
+  }
   if (!doc && payload.sourceOrderId && scheduleList(db).some((item) => item.sourceOrderId === String(payload.sourceOrderId))) {
     throw new BizError("这张订单已经排过单");
   }
@@ -1061,6 +1070,7 @@ function savePartSchedule(db: DB, user: Actor, payload: Record<string, any>) {
     };
     scheduleList(db).unshift(doc);
   } else {
+    assertScheduleLinesCoverReceived(db, doc.id, lines);
     doc.lines = lines;
     doc.note = note;
   }
@@ -1080,6 +1090,165 @@ function releasePartSchedule(db: DB, user: Actor, id: string) {
   const brief = doc.lines.map((line) => `${line.name} ${line.qty}${line.unit}`).join("，");
   notify(db, ["machine"], "待生产", `${doc.scheduleNo} 已排单：${brief}。请一楼确认后入库。`, "/production/queue");
   return { id: doc.id };
+}
+
+/** 包装：一楼接单前可删除排单 */
+function deletePartSchedule(db: DB, user: Actor, id: string) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以删除排单");
+  const idx = scheduleList(db).findIndex((item) => item.id === id);
+  if (idx < 0) throw new BizError("排单不存在");
+  const doc = scheduleList(db)[idx];
+  if (scheduleAccepted(db.workOrders, doc.id)) throw new BizError("一楼已接单，不能删除排单");
+  if (db.inbounds.some((ticket) => ticket.scheduleId === doc.id && ticket.source === "part" && ticket.status !== "rejected")) {
+    throw new BizError("已有配件入库，不能删除排单");
+  }
+  for (const wo of db.workOrders) {
+    if (wo.scheduleId !== doc.id || wo.status === "cancelled") continue;
+    wo.status = "cancelled";
+    wo.cancelledAt = nowIso();
+  }
+  scheduleList(db).splice(idx, 1);
+  notify(db, ["machine", "packaging"], "排单已删除", `${user.name} 删除了 ${doc.scheduleNo}。`, "/schedule");
+  return { id: doc.id, scheduleNo: doc.scheduleNo };
+}
+
+/** 冲回某生产单相关的配件入库（删除未完成生产单时用） */
+function reversePartInboundsForWorkOrder(db: DB, user: Actor, wo: WorkOrder) {
+  const tickets = db.inbounds.filter(
+    (ticket) =>
+      ticket.source === "part" &&
+      ticket.status !== "rejected" &&
+      (ticket.woId === wo.id || (!!wo.scheduleId && ticket.scheduleId === wo.scheduleId)),
+  );
+  for (const ticket of tickets) {
+    for (const line of ticket.lines) {
+      if (line.itemType !== "part") continue;
+      const qty = line.actualForOrder ?? line.forOrderQty;
+      if (qty <= 0) continue;
+      const stock = getStock(db, "part", line.itemId, line.warehouseId);
+      const avail = stock.onHand - stock.reserved;
+      if (qty > avail) {
+        throw new BizError(`${line.name} 可用库存不足，无法冲回入库后删除生产单`);
+      }
+      stock.onHand -= qty;
+      ledger(db, {
+        type: "adjust",
+        itemType: "part",
+        itemId: line.itemId,
+        warehouseId: line.warehouseId,
+        deltaOnHand: -qty,
+        deltaReserved: 0,
+        refType: "inbound",
+        refId: ticket.id,
+        actor: user.name,
+        note: `${ticket.ticketNo} 删除生产单冲回 ${line.name} ${qty}${line.unit}`,
+      });
+      if (wo.orderId) {
+        const order = db.orders.find((item) => item.id === wo.orderId);
+        if (order) {
+          const makes = order.partMakes || [];
+          const existing = makes.find((item) => item.partId === line.itemId);
+          if (existing) existing.qty += qty;
+          else {
+            const part = db.parts.find((item) => item.id === line.itemId);
+            if (part) {
+              makes.push({
+                id: uid("pm"),
+                partId: part.id,
+                sku: part.sku,
+                name: part.name,
+                unit: part.unit,
+                warehouseId: part.warehouseId,
+                qty,
+              });
+            }
+          }
+          order.partMakes = makes;
+        }
+      }
+    }
+    ticket.status = "rejected";
+    ticket.reason = `${user.name} 删除生产单 ${wo.woNo}，冲回入库`;
+  }
+}
+
+/** 一楼：未完成前可改生产数量（改关联排单数量或订单待产） */
+function updateWorkOrder(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["machine"])) throw new BizError("只有机器房可以修改生产单");
+  const wo = mustWo(db, String(payload.id || ""));
+  if (wo.status === "completed") throw new BizError("已完成的生产单不能修改");
+  if (wo.status === "cancelled") throw new BizError("已取消的生产单不能修改");
+  const inputs = Array.isArray(payload.lines) ? payload.lines : [];
+  if (!inputs.length) throw new BizError("请填写配件数量");
+  if (wo.scheduleId) {
+    const doc = scheduleList(db).find((item) => item.id === wo.scheduleId);
+    if (!doc) throw new BizError("关联排单不存在");
+    const byPart = new Map<string, number>();
+    for (const input of inputs) {
+      const partId = String(input?.partId || "");
+      if (!partId) continue;
+      const qty = int(input?.qty, "生产数量");
+      if (qty <= 0) throw new BizError("生产数量必须大于 0");
+      byPart.set(partId, qty);
+    }
+    if (!byPart.size) throw new BizError("请填写配件数量");
+    const nextLines = doc.lines.map((line) => {
+      const qty = byPart.has(line.partId) ? byPart.get(line.partId)! : line.qty;
+      return { ...line, qty };
+    });
+    for (const [partId, qty] of byPart) {
+      if (!doc.lines.some((line) => line.partId === partId)) {
+        throw new BizError("只能改本单已有配件数量，不能新增配件");
+      }
+      void qty;
+    }
+    assertScheduleLinesCoverReceived(db, doc.id, nextLines);
+    doc.lines = nextLines;
+    if (payload.note !== undefined) doc.note = text(payload.note);
+    notify(db, ["packaging", "machine"], "生产单已修改", `${user.name} 修改了 ${wo.woNo}（${doc.scheduleNo}）数量。`, `/schedule/${doc.id}`);
+    return { id: wo.id, scheduleId: doc.id };
+  }
+  const order = mustOrder(db, wo.orderId);
+  const makes = [...(order.partMakes || [])];
+  for (const input of inputs) {
+    const partId = String(input?.partId || "");
+    if (!partId) continue;
+    const qty = int(input?.qty, "生产数量");
+    if (qty < 0) throw new BizError("生产数量不能为负");
+    const row = makes.find((item) => item.partId === partId);
+    if (!row) throw new BizError("只能改本单已有待产配件");
+    row.qty = qty;
+  }
+  order.partMakes = makes.filter((item) => item.qty > 0);
+  pushEvent(order, user.name, "修改生产", `${wo.woNo} 调整待产数量`);
+  notify(db, ["packaging", "machine"], "生产单已修改", `${user.name} 修改了 ${wo.woNo} 待产数量。`, `/production/${wo.id}`);
+  return { id: wo.id };
+}
+
+/** 一楼：未完成前可删除生产单（冲回已入配件库，排单回到待确认） */
+function deleteWorkOrder(db: DB, user: Actor, id: string) {
+  if (!allow(user.activeRole, ["machine"])) throw new BizError("只有机器房可以删除生产单");
+  const wo = mustWo(db, id);
+  if (wo.status === "completed") throw new BizError("已完成的生产单不能删除");
+  if (wo.status === "cancelled") throw new BizError("生产单已取消");
+  reversePartInboundsForWorkOrder(db, user, wo);
+  wo.status = "cancelled";
+  wo.cancelledAt = nowIso();
+  const schedule = wo.scheduleId ? scheduleList(db).find((item) => item.id === wo.scheduleId) : undefined;
+  if (schedule) {
+    notify(
+      db,
+      ["packaging", "machine"],
+      "生产单已删除",
+      `${user.name} 删除了 ${wo.woNo}（${schedule.scheduleNo}），排单回到待生产。`,
+      "/production/queue",
+    );
+  } else if (wo.orderId) {
+    const order = db.orders.find((item) => item.id === wo.orderId);
+    if (order) pushEvent(order, user.name, "删除生产", `删除 ${wo.woNo}`);
+    notify(db, ["packaging", "machine"], "生产单已删除", `${user.name} 删除了 ${wo.woNo}。`, "/production/queue");
+  }
+  return { id: wo.id };
 }
 
 function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>) {
@@ -4016,6 +4185,9 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
     case "schedule.release":
       result = releasePartSchedule(db, actor, String(payload.id || ""));
       break;
+    case "schedule.delete":
+      result = deletePartSchedule(db, actor, String(payload.id || ""));
+      break;
     case "schedule.allocate":
       result = allocateInboundParts(db, actor, payload);
       break;
@@ -4030,6 +4202,12 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "wo.complete":
       result = completeWo(db, actor, payload);
+      break;
+    case "wo.update":
+      result = updateWorkOrder(db, actor, payload);
+      break;
+    case "wo.delete":
+      result = deleteWorkOrder(db, actor, String(payload.id || ""));
       break;
     case "inbound.pack":
       result = createPackInbound(db, actor, payload);

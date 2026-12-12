@@ -6,7 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { can, fmtTime, partAvailOf } from "@/lib/format";
 import { orderPartNeeds, ordersMissingBom, partShortages, unlinkedBomProducts } from "@/lib/part-demand";
 import { rowClick } from "@/lib/row-click";
-import { partReceived, partsStillWithFloor, scheduleStage, scheduleStageClass, SCHEDULE_STAGE_LABEL, type ScheduleStage } from "@/lib/schedule-doc";
+import {
+  partReceived,
+  partsStillWithFloor,
+  scheduleAccepted,
+  scheduleStage,
+  scheduleStageClass,
+  SCHEDULE_STAGE_LABEL,
+  type ScheduleStage,
+} from "@/lib/schedule-doc";
 import type { Part, Product } from "@/lib/types";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -283,6 +291,8 @@ export function SchedulePage() {
             <tbody>
               {view.slice.map((row) => {
                 const progress = inboundProgress(row.ticket.lines, row.got);
+                const packCanMutate =
+                  can(role, ["packaging"]) && !scheduleAccepted(state.workOrders, row.ticket.id);
                 return (
                   <tr key={row.ticket.id} className="click" {...rowClick(() => router.push(`/schedule/${row.ticket.id}`))}>
                     <td className="strong">{row.ticket.scheduleNo}</td>
@@ -293,8 +303,26 @@ export function SchedulePage() {
                     </td>
                     <td className={scheduleStageClass(row.current)}>{SCHEDULE_STAGE_LABEL[row.current]}</td>
                     <td>{row.ticket.creatorName}</td>
-                    <td>
-                      <Link href={`/schedule/${row.ticket.id}`}>查看</Link>
+                    <td onClick={(event) => event.stopPropagation()}>
+                      <span className="links">
+                        <Link href={`/schedule/${row.ticket.id}`}>查看</Link>
+                        {packCanMutate ? (
+                          <>
+                            <Link href={`/schedule/${row.ticket.id}?edit=1`}>编辑</Link>
+                            <button
+                              className="btn btn-sm"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                if (!window.confirm(`确定删除排单 ${row.ticket.scheduleNo}？`)) return;
+                                act("schedule.delete", { id: row.ticket.id }, "已删除排单");
+                              }}
+                            >
+                              删除
+                            </button>
+                          </>
+                        ) : null}
+                      </span>
                     </td>
                   </tr>
                 );
@@ -656,13 +684,70 @@ function OrderScheduleDetail({ id }: { id: string }) {
 }
 
 export function ScheduleDetail({ id }: { id: string }) {
-  const { state, act, busy } = useStore();
+  const { state, act, busy, notify } = useStore();
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [editQty, setEditQty] = useState<Record<string, string>>({});
+  const [editNote, setEditNote] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("edit") === "1") setEditing(true);
+  }, [id]);
+
+  const ticket = state?.schedules.find((item) => item.id === id);
+  const wo = state?.workOrders.find((item) => item.scheduleId === id && item.status !== "cancelled");
+  const accepted = state ? scheduleAccepted(state.workOrders, id) : false;
+  const role = state?.me.activeRole;
+  const packCanMutate = !!role && can(role, ["packaging"]) && !accepted;
+  const machineCanMutate =
+    !!role && can(role, ["machine"]) && !!wo && wo.status !== "completed" && wo.status !== "cancelled";
+  const canMutate = packCanMutate || machineCanMutate;
+
+  const ticketLineKey = ticket ? ticket.lines.map((line) => `${line.partId}:${line.qty}`).join("|") : "";
+  useEffect(() => {
+    if (!editing || !canMutate || !ticket) return;
+    const next: Record<string, string> = {};
+    for (const line of ticket.lines) next[line.partId] = String(line.qty);
+    setEditQty(next);
+    setEditNote(ticket.note || "");
+    // ticketLineKey：排单数量变更后重新灌入编辑框
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, canMutate, ticket?.id, ticketLineKey]);
+
   if (!state) return null;
-  const ticket = state.schedules.find((item) => item.id === id);
   if (!ticket) return <OrderScheduleDetail id={id} />;
   const stage = scheduleStage(ticket, state.inbounds, state.workOrders);
   const got = partReceived(state.inbounds, ticket.id);
-  const wo = state.workOrders.find((item) => item.scheduleId === ticket.id && item.status !== "cancelled");
+
+  async function saveEdits() {
+    const lines = ticket!.lines.map((line) => ({
+      partId: line.partId,
+      qty: Number(editQty[line.partId] || 0),
+    }));
+    if (lines.some((line) => !Number.isInteger(line.qty) || line.qty <= 0)) {
+      return notify("排单数量必须是大于 0 的整数");
+    }
+    const done = packCanMutate
+      ? await act("schedule.save", { id: ticket!.id, lines, note: editNote }, "排单已修改")
+      : await act("wo.update", { id: wo!.id, lines, note: editNote }, "生产单已修改");
+    if (done.ok) setEditing(false);
+  }
+
+  async function removeDoc() {
+    if (packCanMutate) {
+      if (!window.confirm(`确定删除排单 ${ticket!.scheduleNo}？`)) return;
+      const done = await act("schedule.delete", { id: ticket!.id }, "已删除排单");
+      if (done.ok) router.push("/schedule");
+      return;
+    }
+    if (machineCanMutate && wo) {
+      if (!window.confirm(`确定删除生产单 ${wo.woNo}？已入库配件将冲回库存，排单回到待生产。`)) return;
+      const done = await act("wo.delete", { id: wo.id }, "已删除生产单");
+      if (done.ok) router.push("/production/queue");
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -671,9 +756,26 @@ export function ScheduleDetail({ id }: { id: string }) {
         extra={
           <>
             <span className={scheduleStageClass(stage)}>{SCHEDULE_STAGE_LABEL[stage]}</span>
-            {stage === "pending" && can(state.me.activeRole, ["packaging"]) ? (
+            {stage === "pending" && can(role, ["packaging"]) ? (
               <button className="btn btn-primary" type="button" disabled={busy} onClick={() => act("schedule.release", { id: ticket.id }, "已排单，已交给一楼")}>
                 确认排单
+              </button>
+            ) : null}
+            {canMutate && !editing ? (
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                编辑
+              </button>
+            ) : null}
+            {canMutate ? (
+              <button className="btn" type="button" disabled={busy} onClick={removeDoc}>
+                {packCanMutate ? "删除排单" : "删除生产单"}
               </button>
             ) : null}
           </>
@@ -712,7 +814,32 @@ export function ScheduleDetail({ id }: { id: string }) {
         </div>
       </div>
       <div className="card">
-        <div className="card-hd">排单配件</div>
+        <div className="card-hd">
+          <span>排单配件</span>
+          {editing && canMutate ? (
+            <span className="links">
+              <button
+                className="btn btn-sm"
+                type="button"
+                disabled={busy}
+                onClick={() => setEditing(false)}
+              >
+                取消
+              </button>
+              <button className="btn btn-sm btn-primary" type="button" disabled={busy} onClick={saveEdits}>
+                保存修改
+              </button>
+            </span>
+          ) : null}
+        </div>
+        {editing && canMutate ? (
+          <div className="card-bd">
+            <label className="field">
+              <span>备注</span>
+              <input value={editNote} onChange={(event) => setEditNote(event.target.value)} placeholder="选填" />
+            </label>
+          </div>
+        ) : null}
         <div className="table-wrap">
           <table className="sheet">
             <thead>
@@ -728,7 +855,8 @@ export function ScheduleDetail({ id }: { id: string }) {
             <tbody>
               {ticket.lines.map((line) => {
                 const received = got[line.partId] || 0;
-                const finished = received >= line.qty;
+                const qty = editing && canMutate ? Number(editQty[line.partId] || 0) : line.qty;
+                const finished = received >= qty;
                 const avail = partAvailOf(state, line.partId);
                 return (
                   <tr key={line.id}>
@@ -737,8 +865,25 @@ export function ScheduleDetail({ id }: { id: string }) {
                     </td>
                     <td>{line.spec || "—"}</td>
                     <td className="num">
-                      {line.qty}
-                      {line.unit}
+                      {editing && canMutate ? (
+                        <input
+                          className="qty-input"
+                          style={{ width: 96, marginLeft: "auto" }}
+                          inputMode="numeric"
+                          value={editQty[line.partId] ?? ""}
+                          onChange={(event) =>
+                            setEditQty((current) => ({
+                              ...current,
+                              [line.partId]: event.target.value.replace(/[^\d]/g, ""),
+                            }))
+                          }
+                        />
+                      ) : (
+                        <>
+                          {line.qty}
+                          {line.unit}
+                        </>
+                      )}
                     </td>
                     <td className="num">
                       {received}
@@ -748,7 +893,7 @@ export function ScheduleDetail({ id }: { id: string }) {
                       {avail}
                       {line.unit}
                     </td>
-                    <td className={finished ? "mz-ok" : "mz-bad"}>{finished ? "已入库" : `还差 ${line.qty - received}${line.unit}`}</td>
+                    <td className={finished ? "mz-ok" : "mz-bad"}>{finished ? "已入库" : `还差 ${Math.max(0, qty - received)}${line.unit}`}</td>
                   </tr>
                 );
               })}

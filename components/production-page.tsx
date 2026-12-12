@@ -143,11 +143,14 @@ export function ProductionDetail({ id }: { id: string }) {
   if (!wo) return <PageHeader title="没有这张生产单" />;
   const showParts = seesPartQty(state.me.activeRole);
   const canProduce = showParts && can(state.me.activeRole, ["machine"]) && wo.status !== "completed";
+  const machineCanMutate =
+    can(state.me.activeRole, ["machine"]) && wo.status !== "completed" && wo.status !== "cancelled";
   const inbound = state.inbounds.find((item) => item.woId === wo.id && item.status === "pending");
   const allRecords = state.inbounds.filter((item) => item.woId === wo.id || item.orderId === wo.orderId);
   const records = allRecords.filter((item) => textHit(item.ticketNo, queryOf(recordFilter, "ticketNo")) && dateHit(item.createdAt, recordFilter.from || "", recordFilter.to || ""));
   const recordView = pageOf(records, recordPage);
   const order = state.orders.find((item) => item.id === wo.orderId);
+  const schedule = wo.scheduleId ? state.schedules.find((item) => item.id === wo.scheduleId) : undefined;
   const partRows = order ? collectPartNeeds(state, order) : [];
 
   return (
@@ -158,9 +161,34 @@ export function ProductionDetail({ id }: { id: string }) {
         extra={
           <>
             <Tag value={wo.status} label={WO_STATUS_LABEL[wo.status]} />
-            <Link className="btn" href={`/orders/${wo.orderId}`}>
-              销售单
-            </Link>
+            {wo.orderId ? (
+              <Link className="btn" href={`/orders/${wo.orderId}`}>
+                销售单
+              </Link>
+            ) : null}
+            {schedule ? (
+              <Link className="btn" href={`/schedule/${schedule.id}`}>
+                排单
+              </Link>
+            ) : null}
+            {machineCanMutate && schedule ? (
+              <Link className="btn" href={`/schedule/${schedule.id}?edit=1`}>
+                编辑
+              </Link>
+            ) : null}
+            {machineCanMutate ? (
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm(`确定删除生产单 ${wo.woNo}？已入库配件将冲回库存。`)) return;
+                  act("wo.delete", { id: wo.id }, "已删除生产单");
+                }}
+              >
+                删除
+              </button>
+            ) : null}
           </>
         }
       />

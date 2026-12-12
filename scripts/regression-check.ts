@@ -214,6 +214,79 @@ async function main() {
     "销售不能删除退货",
   );
 
+  // —— 排单接单前改删；生产单未完成前改删 ——
+  res = perform(pack.id, "packaging", "schedule.save", {
+    note: "回归排单",
+    release: true,
+    lines: [
+      { partId: "part_nipple", qty: 10 },
+      { partId: "part_cap", qty: 8 },
+    ],
+  });
+  const scheduleId = res.result!.id as string;
+  assert(res.state.schedules.find((s) => s.id === scheduleId)?.status === "released", "排单已交给一楼");
+  res = perform(pack.id, "packaging", "schedule.save", {
+    id: scheduleId,
+    note: "改数量",
+    lines: [
+      { partId: "part_nipple", qty: 12 },
+      { partId: "part_cap", qty: 8 },
+    ],
+  });
+  assert(res.state.schedules.find((s) => s.id === scheduleId)?.lines.find((l) => l.partId === "part_nipple")?.qty === 12, "接单前包装可改排单");
+  expectThrow(
+    () => perform(sales.id, "sales", "schedule.delete", { id: scheduleId }),
+    "包装",
+    "销售不能删排单",
+  );
+  res = perform(machine.id, "machine", "partwo.confirm", { scheduleId });
+  const schedWoId = res.result!.woId as string;
+  assert(res.state.workOrders.find((w) => w.id === schedWoId)?.status === "done_pending_inbound", "一楼接单后待入库");
+  expectThrow(
+    () =>
+      perform(pack.id, "packaging", "schedule.save", {
+        id: scheduleId,
+        lines: [
+          { partId: "part_nipple", qty: 20 },
+          { partId: "part_cap", qty: 8 },
+        ],
+      }),
+    "接单",
+    "接单后包装不能改排单",
+  );
+  expectThrow(
+    () => perform(pack.id, "packaging", "schedule.delete", { id: scheduleId }),
+    "接单",
+    "接单后包装不能删排单",
+  );
+  res = perform(machine.id, "machine", "wo.update", {
+    id: schedWoId,
+    lines: [
+      { partId: "part_nipple", qty: 15 },
+      { partId: "part_cap", qty: 8 },
+    ],
+  });
+  assert(res.state.schedules.find((s) => s.id === scheduleId)?.lines.find((l) => l.partId === "part_nipple")?.qty === 15, "未完成前一楼可改数量");
+  res = perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 5, scheduleId, woId: schedWoId });
+  const nippleAfter = res.state.stocks.find((s) => s.itemId === "part_nipple")!;
+  res = perform(machine.id, "machine", "wo.delete", { id: schedWoId });
+  assert(res.state.workOrders.find((w) => w.id === schedWoId)?.status === "cancelled", "未完成生产单可删");
+  assert(res.state.schedules.some((s) => s.id === scheduleId), "删生产单后排单仍在");
+  const nippleBack = res.state.stocks.find((s) => s.itemId === "part_nipple")!;
+  assert(nippleBack.onHand === nippleAfter.onHand - 5, "删生产单冲回已入库");
+  res = perform(pack.id, "packaging", "schedule.delete", { id: scheduleId });
+  assert(!res.state.schedules.some((s) => s.id === scheduleId), "生产单取消后包装可删排单");
+
+  // 新排单：接单前可删
+  res = perform(pack.id, "packaging", "schedule.save", {
+    note: "待删排单",
+    release: true,
+    lines: [{ partId: "part_cap", qty: 3 }],
+  });
+  const delScheduleId = res.result!.id as string;
+  res = perform(pack.id, "packaging", "schedule.delete", { id: delScheduleId });
+  assert(!res.state.schedules.some((s) => s.id === delScheduleId), "接单前可删排单");
+
   // —— 驳回发货申请 ——
   const lineB = getState(salesB!.id, "sales")!.orders.find((o) => o.id === orderB)!.lines[0].id;
   perform(wh.id, "warehouse", "reservation.fromStock", { orderId: orderB, lineId: lineB, qty: 2 });

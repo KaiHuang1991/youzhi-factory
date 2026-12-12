@@ -24,8 +24,8 @@ interface StoreContext {
   notify: (text: string, kind?: "ok" | "err") => void;
   setLeaveGuard: (guard: LeaveGuard | null) => void;
   requestLeave: (next: () => void) => void;
-  /** 用新地址替换当前页签（新建单保存后打开详情） */
-  replaceTab: (href: string) => void;
+  /** 用新地址替换页签（新建单保存后打开详情并关掉新建页） */
+  replaceTab: (href: string, fromHref?: string) => void;
 }
 
 const Ctx = createContext<StoreContext | null>(null);
@@ -49,6 +49,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const leaveGuardRef = useRef<LeaveGuard | null>(null);
   const lock = useRef(false);
   const skipPath = useRef(true);
+  /** 保存后替换页签时，避免路由变更 effect 又把旧页签加回来 */
+  const tabReplaceRef = useRef<null | { from: string; to: string }>(null);
   const lastActiveRef = useRef(Date.now());
   const toastId = useRef(1);
 
@@ -73,13 +75,13 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [pathname, setLeaveGuard]);
 
   const replaceTab = useCallback(
-    (href: string) => {
-      if (!href || href === pathname) return;
+    (href: string, fromHref?: string) => {
+      if (!href) return;
+      const from = fromHref || pathname;
+      if (href === from) return;
       setLeaveGuard(null);
-      setTabs((current) => {
-        const next = current.map((item) => (item === pathname ? href : item)).filter((item, index, list) => list.indexOf(item) === index);
-        return next.includes(href) ? next : [...next, href];
-      });
+      tabReplaceRef.current = { from, to: href };
+      setTabs((current) => applyTabReplace(current, from, href));
       router.replace(href);
     },
     [pathname, router, setLeaveGuard],
@@ -180,6 +182,13 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     setTabs((current) => {
+      const pending = tabReplaceRef.current;
+      if (pending && pathname === pending.to) {
+        tabReplaceRef.current = null;
+        const next = applyTabReplace(current, pending.from, pending.to);
+        writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
+        return next;
+      }
       const next = current.includes(pathname) ? current : [...current, pathname];
       writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
       return next;
@@ -535,6 +544,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
 const TAB_KEY = "yz-tabs";
 const TAB_KEY_PREFIX = "yz-tabs:";
+
+/** 用 to 替换 from，保持原页签位置，并去掉重复 */
+function applyTabReplace(current: string[], from: string, to: string) {
+  const index = current.findIndex((item) => item === from);
+  const next = current.filter((item) => item !== from && item !== to);
+  if (index >= 0) next.splice(Math.min(index, next.length), 0, to);
+  else next.push(to);
+  return next;
+}
 
 function tabStorageKey(userKey: string) {
   return `${TAB_KEY_PREFIX}${userKey}`;

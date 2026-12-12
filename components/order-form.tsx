@@ -464,8 +464,8 @@ export function OrderForm({
       return;
     }
     if (embedded) return;
-    // 新建/提交后直接打开该单详情，并换掉「新建销售单」页签
-    replaceTab(`/orders/${savedId}`);
+    // 新建/提交后打开该单详情，并关掉「新建销售单」页签
+    replaceTab(`/orders/${savedId}`, id ? pathname : "/orders/new");
   }
 
   function cancelEdit() {

@@ -214,7 +214,21 @@ export function MachinePartInbound() {
                 {wo.woNo}
                 <span className="muted"> {wo.orderNo} {order?.customerName || ""}</span>
               </span>
-              <Link href={schedule ? `/schedule/${schedule.id}` : `/production/${wo.id}`}>打开</Link>
+              <span className="links">
+                <Link href={schedule ? `/schedule/${schedule.id}` : `/production/${wo.id}`}>打开</Link>
+                {schedule ? <Link href={`/schedule/${schedule.id}?edit=1`}>编辑</Link> : null}
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm(`确定删除生产单 ${wo.woNo}？已入库配件将冲回库存。`)) return;
+                    act("wo.delete", { id: wo.id }, "已删除生产单");
+                  }}
+                >
+                  删除
+                </button>
+              </span>
             </div>
             {parts.length === 0 ? (
               <div className="card-bd">这张单没有待入库的配件。</div>
