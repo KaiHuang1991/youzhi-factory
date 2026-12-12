@@ -103,6 +103,45 @@ function migratePlainPasswords(db: DB) {
   return changed;
 }
 
+/** 账号改名后，历史单据上的制单人/申请人姓名跟着当前账号走 */
+function syncUserDisplayNames(db: DB, userId: string, name: string) {
+  let changed = false;
+  for (const order of db.orders) {
+    if (order.creatorId !== userId || order.creatorName === name) continue;
+    order.creatorName = name;
+    changed = true;
+  }
+  for (const receipt of db.receipts || []) {
+    if (receipt.creatorId !== userId || receipt.creatorName === name) continue;
+    receipt.creatorName = name;
+    changed = true;
+  }
+  for (const row of db.returns || []) {
+    if (row.creatorId !== userId || row.creatorName === name) continue;
+    row.creatorName = name;
+    changed = true;
+  }
+  for (const ticket of db.outbounds) {
+    if (ticket.requestedBy === userId && ticket.requestedByName !== name) {
+      ticket.requestedByName = name;
+      changed = true;
+    }
+    if (ticket.confirmedBy === userId && ticket.confirmedByName !== name) {
+      ticket.confirmedByName = name;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function refreshAllDisplayNames(db: DB) {
+  let changed = false;
+  for (const user of db.users) {
+    if (syncUserDisplayNames(db, user.id, user.name)) changed = true;
+  }
+  return changed;
+}
+
 function normalizeDb(db: DB) {
   ensureReceipts(db);
   ensureReturns(db);
@@ -113,6 +152,7 @@ function normalizeDb(db: DB) {
     order.reschedule = false;
     changed = true;
   }
+  if (refreshAllDisplayNames(db)) changed = true;
   if (changed) save(db);
   return db;
 }
@@ -3684,6 +3724,7 @@ function saveUser(db: DB, user: Actor, payload: Record<string, any>) {
       if (password.trim().length < 6) throw new BizError("密码至少 6 位");
       target.password = hashPassword(password.trim());
     }
+    syncUserDisplayNames(db, target.id, name);
     return { id: target.id };
   }
 
