@@ -23,6 +23,8 @@ import {
 } from "./db-sqlite";
 import type {
   DB,
+  GoodsReturn,
+  GoodsReturnLine,
   InboundLine,
   InboundTicket,
   LedgerEntry,
@@ -34,6 +36,7 @@ import type {
   Product,
   ProductPart,
   PublicState,
+  ReturnDisposition,
   Role,
   SalesOrder,
   StockRow,
@@ -2501,34 +2504,91 @@ function cancelOutbound(db: DB, user: Actor, id: string) {
   return { id: ticket.id };
 }
 
-/**
- * 仓管登记客户退货：减少已送数量，实物回仓。
- * hold = 继续占用给本单（可再发）；free = 归入自由成品库存。
- */
-function returnOutbound(db: DB, user: Actor, payload: Record<string, any>) {
-  if (!allow(user.activeRole, ["warehouse"])) throw new BizError("只有仓库可以登记退货");
-  ensureReturns(db);
-  const order = mustOrder(db, String(payload.orderId || ""));
-  if (order.status === "cancelled") throw new BizError("已取消的订单不能退货");
-  const inputs = Array.isArray(payload.lines) ? payload.lines : [];
-  if (inputs.length === 0) throw new BizError("请填写退回数量");
-  const note = text(payload.note);
-  const applied: { line: OrderLine; qty: number; disposition: "hold" | "free" }[] = [];
+type ReturnApplyItem = { line: OrderLine; qty: number; disposition: ReturnDisposition };
+
+function parseReturnInputs(
+  order: SalesOrder,
+  inputs: any[],
+  allowExtraByLineId: Record<string, number> = {},
+): ReturnApplyItem[] {
+  if (!Array.isArray(inputs) || inputs.length === 0) throw new BizError("请填写退回数量");
+  const applied: ReturnApplyItem[] = [];
   for (const input of inputs) {
     const qty = int(input.qty, "退回数量");
     if (qty === 0) continue;
     if (qty < 0) throw new BizError("退回数量不能为负");
     const line = order.lines.find((item) => item.id === String(input.lineId || ""));
     if (!line) throw new BizError("订单行不存在");
-    if (qty > line.deliveredQty) throw new BizError(`${line.color} 退回不能超过已送 ${line.deliveredQty} 箱`);
-    const disposition = input.disposition === "free" ? "free" : input.disposition === "hold" ? "hold" : "";
+    const max = line.deliveredQty + (allowExtraByLineId[line.id] || 0);
+    if (qty > max) throw new BizError(`${line.color} 退回不能超过已送 ${max} 箱`);
+    const disposition: ReturnDisposition | "" =
+      input.disposition === "free" ? "free" : input.disposition === "hold" ? "hold" : "";
     if (!disposition) throw new BizError(`${line.color} 请选择继续占用或归入自由库存`);
     applied.push({ line, qty, disposition });
   }
   if (applied.length === 0) throw new BizError("退回数量要大于 0");
+  return applied;
+}
 
-  const returnNo = nextNo(db, "TH");
-  const returnLines = applied.map((item) => {
+/** 冲回某张退货单对订单行与库存的影响 */
+function undoReturnEffects(db: DB, user: Actor, order: SalesOrder, record: GoodsReturn) {
+  for (const retLine of record.lines) {
+    const line = order.lines.find((item) => item.id === retLine.orderLineId);
+    if (!line) throw new BizError(`订单行不存在，无法冲回退货 ${record.returnNo}`);
+    const stock = getStock(db, "variant", line.variantId, line.warehouseId, line.productId);
+    if (stock.onHand < retLine.qty) {
+      throw new BizError(`${line.color} 现存不足，无法冲回退货（可能已再发货），请先处理库存`);
+    }
+    if (retLine.disposition === "hold") {
+      if (stock.reserved < retLine.qty || line.reservedRemaining < retLine.qty) {
+        throw new BizError(`${line.color} 占用已被动用，无法冲回该退货单`);
+      }
+      stock.onHand -= retLine.qty;
+      stock.reserved -= retLine.qty;
+      line.reservedRemaining -= retLine.qty;
+      ledger(db, {
+        type: "adjust",
+        itemType: "variant",
+        itemId: line.variantId,
+        warehouseId: line.warehouseId,
+        deltaOnHand: -retLine.qty,
+        deltaReserved: -retLine.qty,
+        refType: "return",
+        refId: record.returnNo,
+        actor: user.name,
+        note: `${record.returnNo} 冲回占用退货 ${line.color} ${retLine.qty} 箱`,
+      });
+    } else {
+      const free = stock.onHand - stock.reserved;
+      if (free < retLine.qty) {
+        throw new BizError(`${line.color} 自由库存不足，无法冲回该退货单`);
+      }
+      stock.onHand -= retLine.qty;
+      ledger(db, {
+        type: "adjust",
+        itemType: "variant",
+        itemId: line.variantId,
+        warehouseId: line.warehouseId,
+        deltaOnHand: -retLine.qty,
+        deltaReserved: 0,
+        refType: "return",
+        refId: record.returnNo,
+        actor: user.name,
+        note: `${record.returnNo} 冲回自由库存退货 ${line.color} ${retLine.qty} 箱`,
+      });
+    }
+    line.deliveredQty += retLine.qty;
+    line.returnedQty = Math.max(0, (line.returnedQty || 0) - retLine.qty);
+  }
+}
+
+function applyReturnEffects(
+  db: DB,
+  user: Actor,
+  returnNo: string,
+  applied: ReturnApplyItem[],
+): GoodsReturnLine[] {
+  return applied.map((item) => {
     item.line.deliveredQty -= item.qty;
     item.line.returnedQty = (item.line.returnedQty || 0) + item.qty;
     const stock = getStock(db, "variant", item.line.variantId, item.line.warehouseId, item.line.productId);
@@ -2571,8 +2631,29 @@ function returnOutbound(db: DB, user: Actor, payload: Record<string, any>) {
       disposition: item.disposition,
     };
   });
+}
 
-  const record = {
+function returnSummary(lines: GoodsReturnLine[]) {
+  return lines
+    .map((line) => `${line.color}${line.qty}箱(${line.disposition === "hold" ? "继续占用" : "自由库存"})`)
+    .join("、");
+}
+
+/**
+ * 仓管登记客户退货：减少已送数量，实物回仓。
+ * hold = 继续占用给本单（可再发）；free = 归入自由成品库存。
+ */
+function returnOutbound(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["warehouse"])) throw new BizError("只有仓库可以登记退货");
+  ensureReturns(db);
+  const order = mustOrder(db, String(payload.orderId || ""));
+  if (order.status === "cancelled") throw new BizError("已取消的订单不能退货");
+  const note = text(payload.note);
+  const applied = parseReturnInputs(order, Array.isArray(payload.lines) ? payload.lines : []);
+  const returnNo = nextNo(db, "TH");
+  const returnLines = applyReturnEffects(db, user, returnNo, applied);
+
+  const record: GoodsReturn = {
     id: uid("th"),
     returnNo,
     orderId: order.id,
@@ -2587,9 +2668,7 @@ function returnOutbound(db: DB, user: Actor, payload: Record<string, any>) {
   db.returns.unshift(record);
   refreshOrderShipStatus(order, db);
   order.updatedAt = nowIso();
-  const summary = returnLines
-    .map((line) => `${line.color}${line.qty}箱(${line.disposition === "hold" ? "继续占用" : "自由库存"})`)
-    .join("、");
+  const summary = returnSummary(returnLines);
   pushEvent(order, user.name, "客户退货", `${returnNo} ${summary}${note ? `；${note}` : ""}`);
   notify(
     db,
@@ -2599,6 +2678,63 @@ function returnOutbound(db: DB, user: Actor, payload: Record<string, any>) {
     `/orders/${order.id}`,
   );
   return { id: record.id, returnNo };
+}
+
+/** 修改退货单：先冲回原记录，再按新明细重登 */
+function updateReturn(db: DB, user: Actor, payload: Record<string, any>) {
+  if (!allow(user.activeRole, ["warehouse"])) throw new BizError("只有仓库可以修改退货");
+  ensureReturns(db);
+  const id = String(payload.id || "");
+  const record = db.returns.find((item) => item.id === id);
+  if (!record) throw new BizError("退货单不存在");
+  const order = mustOrder(db, record.orderId);
+  if (order.status === "cancelled") throw new BizError("已取消的订单不能改退货");
+  const note = text(payload.note);
+  const allowExtra: Record<string, number> = {};
+  for (const line of record.lines) {
+    allowExtra[line.orderLineId] = (allowExtra[line.orderLineId] || 0) + line.qty;
+  }
+  const applied = parseReturnInputs(order, Array.isArray(payload.lines) ? payload.lines : [], allowExtra);
+  undoReturnEffects(db, user, order, record);
+  const returnLines = applyReturnEffects(db, user, record.returnNo, applied);
+  record.lines = returnLines;
+  record.note = note;
+  refreshOrderShipStatus(order, db);
+  order.updatedAt = nowIso();
+  const summary = returnSummary(returnLines);
+  pushEvent(order, user.name, "修改退货", `${record.returnNo} ${summary}${note ? `；${note}` : ""}`);
+  notify(
+    db,
+    ["sales", "warehouse"],
+    "退货已修改",
+    `${order.orderNo} ${record.returnNo} 已改为：${summary}`,
+    `/orders/${order.id}`,
+  );
+  return { id: record.id, returnNo: record.returnNo };
+}
+
+/** 删除退货单：冲回库存与已送数量 */
+function deleteReturn(db: DB, user: Actor, id: string) {
+  if (!allow(user.activeRole, ["warehouse"])) throw new BizError("只有仓库可以删除退货");
+  ensureReturns(db);
+  const idx = db.returns.findIndex((item) => item.id === id);
+  if (idx < 0) throw new BizError("退货单不存在");
+  const record = db.returns[idx];
+  const order = mustOrder(db, record.orderId);
+  undoReturnEffects(db, user, order, record);
+  db.returns.splice(idx, 1);
+  refreshOrderShipStatus(order, db);
+  order.updatedAt = nowIso();
+  const summary = returnSummary(record.lines);
+  pushEvent(order, user.name, "删除退货", `删除 ${record.returnNo}：${summary}`);
+  notify(
+    db,
+    ["sales", "warehouse"],
+    "退货已删除",
+    `${order.orderNo} 已删除退货单 ${record.returnNo}`,
+    `/orders/${order.id}`,
+  );
+  return { id };
 }
 
 function directShip(_db: DB, _user: Actor, _payload: Record<string, any>) {
@@ -3924,6 +4060,12 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "outbound.return":
       result = returnOutbound(db, actor, payload);
+      break;
+    case "return.update":
+      result = updateReturn(db, actor, payload);
+      break;
+    case "return.delete":
+      result = deleteReturn(db, actor, String(payload.id || ""));
       break;
     case "outbound.ship":
       result = directShip(db, actor, payload);

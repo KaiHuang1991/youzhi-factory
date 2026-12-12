@@ -181,6 +181,39 @@ async function main() {
     "销售不能登记退货",
   );
 
+  // —— 退货编辑 / 删除 ——
+  const freeRetId = res.result?.id as string;
+  res = perform(wh.id, "warehouse", "return.update", {
+    id: freeRetId,
+    lines: [{ lineId: lineA, qty: 1, disposition: "hold" }],
+    note: "改成占用1箱",
+  });
+  order = res.state.orders.find((o) => o.id === orderA)!;
+  assert(order.lines[0].deliveredQty === 0 && order.lines[0].reservedRemaining === 2, "自由改占用后本单占用加总");
+  assert((order.lines[0].returnedQty || 0) === 2, "编辑后累计退货箱数不变");
+  const yellowEdited = res.state.stocks.find((s) => s.itemId === "v_st_yellow")!;
+  assert(
+    yellowEdited.onHand === yellowBefore.onHand + 2 && yellowEdited.reserved === yellowBefore.reserved + 2,
+    "编辑后两笔均为占用回仓",
+  );
+  const editedRow = res.state.returns.find((r) => r.id === freeRetId)!;
+  assert(editedRow.lines.length === 1 && editedRow.lines[0].disposition === "hold", "编辑后退货明细");
+
+  res = perform(wh.id, "warehouse", "return.delete", { id: freeRetId });
+  order = res.state.orders.find((o) => o.id === orderA)!;
+  assert(order.lines[0].deliveredQty === 1 && (order.lines[0].returnedQty || 0) === 1, "删除一笔后恢复对应已送");
+  assert(!res.state.returns.some((r) => r.id === freeRetId), "退货单已删");
+  const yellowDeleted = res.state.stocks.find((s) => s.itemId === "v_st_yellow")!;
+  assert(
+    yellowDeleted.onHand === yellowBefore.onHand + 1 && yellowDeleted.reserved === yellowBefore.reserved + 1,
+    "删除后仅剩先前占用退货库存",
+  );
+  expectThrow(
+    () => perform(sales.id, "sales", "return.delete", { id: "x" }),
+    "仓库",
+    "销售不能删除退货",
+  );
+
   // —— 驳回发货申请 ——
   const lineB = getState(salesB!.id, "sales")!.orders.find((o) => o.id === orderB)!.lines[0].id;
   perform(wh.id, "warehouse", "reservation.fromStock", { orderId: orderB, lineId: lineB, qty: 2 });

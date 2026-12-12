@@ -96,6 +96,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const [receiptAccount, setReceiptAccount] = useState<string>(PAY_ACCOUNTS?.[0] ?? "现金");
   const [receiptRemark, setReceiptRemark] = useState("");
   const [returnOpen, setReturnOpen] = useState(false);
+  const [editingReturnId, setEditingReturnId] = useState<string | null>(null);
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [returnDisp, setReturnDisp] = useState<Record<string, ReturnDisposition>>({});
   const [returnNote, setReturnNote] = useState("");
@@ -349,10 +350,53 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const orderReturns = (state.returns || [])
     .filter((item) => item.orderId === order.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const canReturn =
-    can(role, ["warehouse"]) &&
-    order.status !== "cancelled" &&
-    order.lines.some((line) => line.deliveredQty > 0);
+  const warehouseRole = can(role, ["warehouse"]);
+  const canManageReturns = warehouseRole && order.status !== "cancelled";
+  const canReturn = canManageReturns && order.lines.some((line) => line.deliveredQty > 0);
+  const editingReturn = editingReturnId
+    ? orderReturns.find((item) => item.id === editingReturnId) || null
+    : null;
+  const returnExtraByLine: Record<string, number> = {};
+  if (editingReturn) {
+    for (const line of editingReturn.lines) {
+      returnExtraByLine[line.orderLineId] = (returnExtraByLine[line.orderLineId] || 0) + line.qty;
+    }
+  }
+  const returnEditableLines = order.lines.filter(
+    (line) => line.deliveredQty + (returnExtraByLine[line.id] || 0) > 0,
+  );
+
+  function openCreateReturn() {
+    const qty: Record<string, string> = {};
+    const disp: Record<string, ReturnDisposition> = {};
+    for (const line of order.lines) {
+      if (line.deliveredQty <= 0) continue;
+      qty[line.id] = "";
+      disp[line.id] = "hold";
+    }
+    setEditingReturnId(null);
+    setReturnQty(qty);
+    setReturnDisp(disp);
+    setReturnNote("");
+    setReturnOpen(true);
+  }
+
+  function openEditReturn(row: (typeof orderReturns)[number]) {
+    const qty: Record<string, string> = {};
+    const disp: Record<string, ReturnDisposition> = {};
+    for (const line of order.lines) {
+      const hit = row.lines.find((item) => item.orderLineId === line.id);
+      const max = line.deliveredQty + (hit?.qty || 0);
+      if (max <= 0) continue;
+      qty[line.id] = hit ? String(hit.qty) : "";
+      disp[line.id] = hit?.disposition || "hold";
+    }
+    setEditingReturnId(row.id);
+    setReturnQty(qty);
+    setReturnDisp(disp);
+    setReturnNote(row.note || "");
+    setReturnOpen(true);
+  }
 
   function demandOf(line: OrderLine) {
     if (order!.status !== "pending_schedule") {
@@ -1443,23 +1487,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             <div className="card-hd">
               <span>客户退货</span>
               {canReturn ? (
-                <button
-                  className="btn btn-sm btn-primary"
-                  type="button"
-                  onClick={() => {
-                    const qty: Record<string, string> = {};
-                    const disp: Record<string, ReturnDisposition> = {};
-                    for (const line of order.lines) {
-                      if (line.deliveredQty <= 0) continue;
-                      qty[line.id] = "";
-                      disp[line.id] = "hold";
-                    }
-                    setReturnQty(qty);
-                    setReturnDisp(disp);
-                    setReturnNote("");
-                    setReturnOpen(true);
-                  }}
-                >
+                <button className="btn btn-sm btn-primary" type="button" onClick={openCreateReturn}>
                   登记退货
                 </button>
               ) : null}
@@ -1478,6 +1506,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                         <th>明细</th>
                         <th>备注</th>
                         <th>登记人</th>
+                        {canManageReturns ? <th></th> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -1495,6 +1524,31 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                           </td>
                           <td>{row.note || "—"}</td>
                           <td>{row.creatorName}</td>
+                          {canManageReturns ? (
+                            <td>
+                              <div className="action-bar" style={{ justifyContent: "flex-end", gap: 6 }}>
+                                <button
+                                  className="btn btn-sm"
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => openEditReturn(row)}
+                                >
+                                  编辑
+                                </button>
+                                <button
+                                  className="btn btn-sm"
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (!window.confirm(`确定删除退货单 ${row.returnNo}？将冲回库存与已送数量。`)) return;
+                                    act("return.delete", { id: row.id }, "已删除退货单");
+                                  }}
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            </td>
+                          ) : null}
                         </tr>
                       ))}
                     </tbody>
@@ -1871,29 +1925,36 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         </Modal>
       ) : null}
       {returnOpen ? (
-        <Modal title={`登记退货 · ${order.orderNo}`} wide onClose={() => setReturnOpen(false)}>
+        <Modal
+          title={`${editingReturn ? "编辑退货" : "登记退货"} · ${order.orderNo}${editingReturn ? ` · ${editingReturn.returnNo}` : ""}`}
+          wide
+          onClose={() => {
+            setReturnOpen(false);
+            setEditingReturnId(null);
+          }}
+        >
           <p className="hint" style={{ marginTop: 0 }}>
-            只填需要退回的行。每行选择继续占用本单，或归入自由成品库存。退回箱数不能超过已送数量。
+            只填需要退回的行。每行选择继续占用本单，或归入自由成品库存。退回箱数不能超过可退数量。
           </p>
           <div className="table-wrap">
             <table className="sheet">
               <thead>
                 <tr>
                   <th>产品 / 颜色</th>
-                  <th className="num">已送</th>
+                  <th className="num">可退</th>
                   <th className="num">本次退回</th>
                   <th>回仓后处理</th>
                 </tr>
               </thead>
               <tbody>
-                {order.lines
-                  .filter((line) => line.deliveredQty > 0)
-                  .map((line) => (
+                {returnEditableLines.map((line) => {
+                  const max = line.deliveredQty + (returnExtraByLine[line.id] || 0);
+                  return (
                     <tr key={line.id}>
                       <td>
                         {line.sku} {line.productName} · {line.color}
                       </td>
-                      <td className="num">{line.deliveredQty}</td>
+                      <td className="num">{max}</td>
                       <td className="num">
                         <input
                           className="qty-input"
@@ -1924,7 +1985,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                         </select>
                       </td>
                     </tr>
-                  ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1933,7 +1995,14 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             <input value={returnNote} onChange={(event) => setReturnNote(event.target.value)} placeholder="如：破损退回 / 客户多订" />
           </label>
           <div className="modal-actions">
-            <button className="btn" type="button" onClick={() => setReturnOpen(false)}>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                setReturnOpen(false);
+                setEditingReturnId(null);
+              }}
+            >
               取消
             </button>
             <button
@@ -1941,7 +2010,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
               type="button"
               disabled={busy}
               onClick={async () => {
-                const lines = order.lines
+                const lines = returnEditableLines
                   .map((line) => ({
                     lineId: line.id,
                     qty: Number(returnQty[line.id] || 0),
@@ -1949,11 +2018,16 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                   }))
                   .filter((line) => line.qty > 0);
                 if (lines.length === 0) return notify("请填写退回数量");
-                const done = await act("outbound.return", { orderId: order.id, lines, note: returnNote }, "退货已登记");
-                if (done.ok) setReturnOpen(false);
+                const done = editingReturn
+                  ? await act("return.update", { id: editingReturn.id, lines, note: returnNote }, "退货已修改")
+                  : await act("outbound.return", { orderId: order.id, lines, note: returnNote }, "退货已登记");
+                if (done.ok) {
+                  setReturnOpen(false);
+                  setEditingReturnId(null);
+                }
               }}
             >
-              确认退货
+              {editingReturn ? "保存修改" : "确认退货"}
             </button>
           </div>
         </Modal>
