@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="812" viewBox="0 0 720 812">
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <text x="360" y="24" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" fill="#1F4E79">场景 F：取消未发货订单并释放占用</text>
+  <rect x="80" y="36" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="62" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">1. 黄佳驿（业务）</text>
+  <text x="360" y="80" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">开单提交</text>
+  <text x="360" y="98" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：粉色 1 箱</text>
+  <text x="360" y="116" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="138" x2="360" y2="156" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,162 354,152 366,152" fill="#2563EB"/>
+  <rect x="80" y="164" width="560" height="100" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="190" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">2. 杨家勇（包装）</text>
+  <text x="360" y="208" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">确认配件齐全并直接安排</text>
+  <text x="360" y="226" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：粉色 1 箱</text>
+  <text x="360" y="244" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 配件已齐，无需一楼排单</text>
+  <line x1="360" y1="266" x2="360" y2="284" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,290 354,280 366,280" fill="#2563EB"/>
+  <rect x="80" y="292" width="560" height="100" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="318" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">3. 杨家勇（包装）</text>
+  <text x="360" y="336" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">分配并占用</text>
+  <text x="360" y="354" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：占用 1</text>
+  <text x="360" y="372" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="394" x2="360" y2="412" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,418 354,408 366,408" fill="#2563EB"/>
+  <rect x="80" y="420" width="560" height="100" rx="10" ry="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="360" y="446" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">4. 系统</text>
+  <text x="360" y="464" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">取消前占用</text>
+  <text x="360" y="482" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：粉色</text>
+  <text x="360" y="500" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ reserved=1</text>
+  <line x1="360" y1="522" x2="360" y2="540" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,546 354,536 366,536" fill="#2563EB"/>
+  <rect x="80" y="548" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="574" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">5. 黄佳驿（业务）</text>
+  <text x="360" y="592" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">删除订单</text>
+  <text x="360" y="610" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：原因：客户取消</text>
+  <text x="360" y="628" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="650" x2="360" y2="668" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,674 354,664 366,664" fill="#2563EB"/>
+  <rect x="80" y="676" width="560" height="100" rx="10" ry="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="360" y="702" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">6. 系统</text>
+  <text x="360" y="720" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">删除后检查</text>
+  <text x="360" y="738" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：YZ202612130007</text>
+  <text x="360" y="756" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 订单已删除=true，占用 1→0</text>
+</svg>

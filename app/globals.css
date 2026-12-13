@@ -355,6 +355,30 @@ input:focus, select:focus, textarea:focus {
 .hint.hint-ok { background: #e8f6e3; border-color: #8fca8a; color: #146c2e; }
 .formula { background: #e8f6e3; border: 1px solid #9dcea6; color: #135200; padding: 10px 12px; border-radius: 6px; line-height: 1.7; }
 .formula.bad { background: #fde8e6; border-color: #f0a8a4; color: #8f141c; }
+.input-warn {
+  border-color: #e07a74 !important;
+  color: var(--danger) !important;
+  font-weight: 700;
+  background: #fff5f4 !important;
+  box-shadow: 0 0 0 1px #f0a8a4;
+}
+tr.row-part-short td { background: #fff5f4; }
+tr.row-part-short-tip td {
+  background: #fde8e6;
+  border-top: 0;
+  padding-top: 6px;
+  padding-bottom: 8px;
+}
+.produce-part-short {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline;
+  color: #8f141c; font-size: 13px; line-height: 1.5; font-weight: 650;
+}
+.produce-part-short b { font-weight: 750; }
+.produce-part-short em { font-style: normal; font-weight: 500; opacity: .9; }
+.produce-part-short-summary {
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed #f0a8a4;
+  color: #8f141c; font-weight: 650;
+}
 .steps { display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-bottom: 12px; }
 .step { flex: 1; padding: 10px 12px; border-right: 1px solid var(--line); color: var(--muted); }
 .step:last-child { border-right: 0; }
@@ -458,6 +482,15 @@ tbody tr.row-ready:hover td { background: #dff3d8; }
 tr.row-short td { background: #fde8e6; color: #10202c; }
 tbody tr.row-short:hover td { background: #fcdedc; }
 .ready-mark { color: #146c2e; font-weight: 700; }
+.pack-need-list { display: flex; flex-direction: column; gap: 6px; min-width: 12rem; }
+.pack-need-row {
+  display: flex; flex-direction: column; gap: 2px;
+  font-variant-numeric: tabular-nums; line-height: 1.35;
+}
+.pack-need-row.short { color: #8a1f14; }
+.pack-need-stock { font-size: 12px; font-weight: 650; }
+.pack-need-stock.ok { color: #146c2e; }
+.pack-need-stock.low { color: var(--danger); }
 .links { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .stock-cell {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

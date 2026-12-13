@@ -617,7 +617,7 @@ export function OutboundPage() {
 
   return (
     <div>
-      <PageHeader title="出库送货" desc="销售提交发货申请后，仓库才能确认出库。确认后才扣减占用和本单池，送货不超过订单需求。" />
+      <PageHeader title="出库送货" desc="销售提交发货申请后，仓库按申请数量确认出库。确认后才扣减占用和本单池；不能超过订单需求与可出库存。" />
       <FilterPanel
         idPrefix="out"
         fields={[
@@ -1554,7 +1554,7 @@ export function OutboundDetail({ id }: { id: string }) {
       />
       <div className="hint">
         {requested
-          ? "待确认的发货申请可改数量、地址和备注。销售可撤回；仓库确认后才扣库存。"
+          ? "按业务申请数量出库即可；待确认时可改数量、地址和备注。销售可撤回；确认后才扣库存。"
           : shipped
             ? "已出库仍可改数量（会冲回原出库再按新数量出库）。"
             : ticket.status === "cancelled"

@@ -464,8 +464,8 @@ export function OrderForm({
       return;
     }
     if (embedded) return;
-    // 新建/提交后打开该单详情，并关掉「新建销售单」页签
-    replaceTab(`/orders/${savedId}`, id ? pathname : "/orders/new");
+    // 新建/提交后打开该单详情，并关掉「新建销售单」页签（用当前 pathname，避免页签地址对不上删不掉）
+    replaceTab(`/orders/${savedId}`, id ? pathname : pathname || "/orders/new");
   }
 
   function cancelEdit() {
@@ -498,7 +498,7 @@ export function OrderForm({
         desc={
           editableFlow
             ? "在本单上直接改。改完点保存；未保存就离开会提示确认。"
-            : "在本单上直接改客户、日期、单价和箱数。已排单或送货的行不能改产品、颜色、仓库。未保存就离开会提示确认。"
+            : "可改客户、日期、箱数，也可「添加产品」加货。已排单或送货的行不能改产品、颜色、仓库；箱数不能少于已送。已分配后改小箱数不会撤回配件或改入库，少发请按新箱数申请出库。"
         }
         extra={
           <>
@@ -547,10 +547,15 @@ export function OrderForm({
       <div className="card">
         <div className="card-hd">
           <span>订单明细</span>
-          <button className="btn btn-sm" type="button" onClick={() => setLines((current) => [...current, emptyLine()])}>
+          <button className="btn btn-sm" type="button" onClick={() => setLines((current) => [...current, emptyLine()])} title="临时加货可新增产品行">
             添加产品
           </button>
         </div>
+        {!editableFlow ? (
+          <p className="muted" style={{ margin: "8px 16px 0" }}>
+            已分配配件后改小箱数不会重分配、也不会改待入库；仓库按业务发货申请数量出库。
+          </p>
+        ) : null}
         <div className="table-wrap menu-wrap">
           <table>
             <thead>

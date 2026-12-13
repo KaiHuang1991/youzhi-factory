@@ -26,6 +26,8 @@ interface StoreContext {
   requestLeave: (next: () => void) => void;
   /** 用新地址替换页签（新建单保存后打开详情并关掉新建页） */
   replaceTab: (href: string, fromHref?: string) => void;
+  /** 打开页签（与侧栏一致，避免裸 Link 打乱页签） */
+  openTab: (href: string) => void;
 }
 
 const Ctx = createContext<StoreContext | null>(null);
@@ -81,7 +83,15 @@ export function Shell({ children }: { children: ReactNode }) {
       if (href === from) return;
       setLeaveGuard(null);
       tabReplaceRef.current = { from, to: href };
-      setTabs((current) => applyTabReplace(current, from, href));
+      setTabs((current) => {
+        let next = applyTabReplace(current, from, href);
+        // 新建销售单保存后强制去掉空白新建页签（避免仍留在页签栏）
+        if (isNewOrderTab(from)) {
+          next = next.filter((item) => !isNewOrderTab(item));
+        }
+        if (!next.includes(href)) next.push(href);
+        return next;
+      });
       router.replace(href);
     },
     [pathname, router, setLeaveGuard],
@@ -183,13 +193,18 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     setTabs((current) => {
       const pending = tabReplaceRef.current;
+      let next: string[];
       if (pending && pathname === pending.to) {
         tabReplaceRef.current = null;
-        const next = applyTabReplace(current, pending.from, pending.to);
-        writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
-        return next;
+        next = applyTabReplace(current, pending.from, pending.to);
+        // 与 replaceTab 一致：从新建页进来时清掉新建页签
+        if (isNewOrderTab(pending.from)) {
+          next = next.filter((item) => !isNewOrderTab(item));
+        }
+        if (!next.includes(pathname)) next.push(pathname);
+      } else {
+        next = current.includes(pathname) ? current : [...current, pathname];
       }
-      const next = current.includes(pathname) ? current : [...current, pathname];
       writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
       return next;
     });
@@ -251,9 +266,17 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [leaveGuard]);
 
+  const openTab = useCallback(
+    (href: string) => {
+      if (!href || href === pathname) return;
+      requestLeave(() => router.push(href));
+    },
+    [pathname, requestLeave, router],
+  );
+
   const value = useMemo(
-    () => ({ state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab }),
-    [state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab],
+    () => ({ state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab, openTab }),
+    [state, busy, refresh, act, notify, setLeaveGuard, requestLeave, replaceTab, openTab],
   );
   const role = state?.me.activeRole;
   const nav = role ? groupNav(navFor(role)) : [];
@@ -545,10 +568,14 @@ export function Shell({ children }: { children: ReactNode }) {
 const TAB_KEY = "yz-tabs";
 const TAB_KEY_PREFIX = "yz-tabs:";
 
+function isNewOrderTab(href: string) {
+  return href === "/orders/new" || href.startsWith("/orders/new?");
+}
+
 /** 用 to 替换 from，保持原页签位置，并去掉重复 */
 function applyTabReplace(current: string[], from: string, to: string) {
-  const index = current.findIndex((item) => item === from);
-  const next = current.filter((item) => item !== from && item !== to);
+  const index = current.findIndex((item) => item === from || (isNewOrderTab(from) && isNewOrderTab(item)));
+  const next = current.filter((item) => item !== from && item !== to && !(isNewOrderTab(from) && isNewOrderTab(item)));
   if (index >= 0) next.splice(Math.min(index, next.length), 0, to);
   else next.push(to);
   return next;

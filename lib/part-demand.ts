@@ -4,11 +4,15 @@ type NeedLine = {
   id: string;
   productId: string;
   sku?: string;
+  variantId?: string;
+  warehouseId?: string;
   boxCount: number;
   packQty: number;
   deliveredQty: number;
   reservedRemaining: number;
   orderPool: number;
+  qtyToProduce?: number;
+  receivedForOrder?: number;
 };
 
 type NeedOrder = {
@@ -86,19 +90,20 @@ export function unlinkedBomProducts(order: Pick<NeedOrder, "lines">, products: N
   return rows;
 }
 
-/** 配件已全部分配（或全外购无需配件），可以安排包装的订单 */
+/** 配件已全部分配（或全外购/纯占用无需配件），可以安排包装的订单 */
 export function orderReadyToPack(
   order: NeedOrder,
   products: NeedProduct[],
   parts: NeedPart[],
   workOrders: NeedWo[],
+  stocks: NeedStock[] = [],
 ) {
   if (order.status === "schedule_rejected") return false;
   if (order.status !== "pending_schedule" && !order.reschedule) return false;
-  if (orderMissingBom(order, products)) return false;
-  const needs = orderPartNeeds(order, products, parts, workOrders);
-  // 无配件需求：全外购，或自制行暂无需求件数
+  const needs = orderPartNeeds(order, products, parts, workOrders, stocks);
+  // 无配件需求：全外购，或成品库存已够可纯占用
   if (!needs.length) return true;
+  if (orderMissingBom(order, products)) return false;
   return needs.every((line) => issuedQtyOf(order, line.partId) >= line.qty);
 }
 
@@ -107,13 +112,41 @@ export function ordersReadyToPack(input: {
   products: NeedProduct[];
   parts: NeedPart[];
   workOrders: NeedWo[];
+  stocks?: NeedStock[];
 }) {
-  return input.orders.filter((order) => orderReadyToPack(order, input.products, input.parts, input.workOrders));
+  return input.orders.filter((order) =>
+    orderReadyToPack(order, input.products, input.parts, input.workOrders, input.stocks || []),
+  );
 }
 
-export function orderPartPieces(order: NeedOrder, line: NeedLine, workOrders: NeedWo[]) {
-  if (order.reschedule) return Math.max(0, lineUncovered(line, openForOrderQty(workOrders, order.id, line.id))) * line.packQty;
-  return line.boxCount * line.packQty;
+/** 需分配配件的件数：只计包装生产箱，成品可占用部分不计 */
+export function orderPartPieces(
+  order: NeedOrder,
+  line: NeedLine,
+  workOrders: NeedWo[],
+  stocks: NeedStock[] = [],
+) {
+  const pendingProduce = Math.max(0, (line.qtyToProduce || 0) - (line.receivedForOrder || 0));
+  const coveredByPack = Math.max(0, line.orderPool + pendingProduce);
+  const coveredByFg = Math.max(0, line.reservedRemaining);
+  const demandLeft = Math.max(0, line.boxCount - line.deliveredQty);
+  const remaining = Math.max(0, demandLeft - coveredByFg - coveredByPack);
+  const stock = stocks.find(
+    (item) =>
+      item.itemType === "variant" &&
+      item.itemId === (line.variantId || "") &&
+      item.warehouseId === (line.warehouseId || ""),
+  );
+  const avail = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+  // 无库存数据时退回 uncovered（再排单/旧调用兼容）
+  if (!stocks.length) {
+    const boxes = order.reschedule
+      ? Math.max(0, lineUncovered(line, openForOrderQty(workOrders, order.id, line.id)))
+      : Math.max(0, line.boxCount - line.deliveredQty - coveredByFg);
+    return boxes * line.packQty;
+  }
+  const futureProduce = Math.max(0, remaining - avail);
+  return (coveredByPack + futureProduce) * line.packQty;
 }
 
 export function orderPartNeeds(
@@ -121,10 +154,11 @@ export function orderPartNeeds(
   products: NeedProduct[],
   parts: NeedPart[],
   workOrders: NeedWo[],
+  stocks: NeedStock[] = [],
 ) {
   const rows = new Map<string, { partId: string; sku: string; name: string; spec: string; unit: string; qty: number }>();
   for (const line of order.lines) {
-    const pieces = orderPartPieces(order, line, workOrders);
+    const pieces = orderPartPieces(order, line, workOrders, stocks);
     if (pieces <= 0) continue;
     const product = products.find((item) => item.id === line.productId);
     for (const link of product?.bom || []) {
@@ -159,7 +193,7 @@ export function rollupWaitingParts(input: {
   for (const order of waiting) {
     const mine = new Map<string, number>();
     for (const line of order.lines) {
-      const pieces = orderPartPieces(order, line, input.workOrders);
+      const pieces = orderPartPieces(order, line, input.workOrders, input.stocks);
       if (pieces <= 0) continue;
       const product = input.products.find((item) => item.id === line.productId);
       for (const link of product?.bom || []) {
@@ -209,14 +243,14 @@ export function partShortages(input: {
   products: NeedProduct[];
   parts: NeedPart[];
   workOrders: NeedWo[];
+  stocks?: NeedStock[];
 }) {
   const rows = new Map<string, { partId: string; sku: string; name: string; spec: string; unit: string; short: number }>();
+  const stocks = input.stocks || [];
   for (const order of waitingPackOrders(input.orders)) {
     const own = new Map<string, { sku: string; name: string; spec: string; unit: string; qty: number }>();
     for (const line of order.lines) {
-      const pieces = order.status === "pending_schedule" || order.status === "schedule_rejected" || order.reschedule
-        ? orderPartPieces(order, line, input.workOrders)
-        : Math.max(0, lineUncovered(line, openForOrderQty(input.workOrders, order.id, line.id))) * line.packQty;
+      const pieces = orderPartPieces(order, line, input.workOrders, stocks);
       if (pieces <= 0) continue;
       const product = input.products.find((item) => item.id === line.productId);
       for (const link of product?.bom || []) {

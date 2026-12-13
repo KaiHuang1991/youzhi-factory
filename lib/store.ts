@@ -13,7 +13,7 @@ import {
   shipProgressText,
 } from "./format";
 import { hashPassword, isHashedPassword, verifyPassword } from "./password";
-import { issuedCoveredForProduct, scheduleAccepted } from "./schedule-doc";
+import { issuedCoveredForProduct, linePartsNeedBoxes, scheduleAccepted } from "./schedule-doc";
 import {
   jsonFallbackPath,
   loadSnapshot,
@@ -451,7 +451,8 @@ function syncDeliveryStatus(order: SalesOrder) {
     order.status = "partial_delivered";
     return;
   }
-  if (["partial_delivered", "closed"].includes(order.status) && !order.awaitingInbound) order.status = "fully_delivered";
+  // 箱数改小后已送已盖住需求，或原部分交付已送满：标全部发货（不自动撤回占用/本单池）
+  if (!order.awaitingInbound) order.status = "fully_delivered";
 }
 
 /** 待仓库确认的包装入库（本单份额），算作已覆盖，避免再排单重复安排 */
@@ -561,23 +562,16 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       if (old.productId !== product.id || old.variantId !== variant.id || old.warehouseId !== warehouseId) {
         throw new BizError(`${old.color} 已经排单或送货，不能改产品、颜色或仓库`);
       }
-      const covered =
-        old.deliveredQty +
-        old.reservedRemaining +
-        old.orderPool +
-        openForOrderQty(db.workOrders, order.id, old.id) +
-        pendingPackForOrder(db, order.id, old.id);
-      if (boxCount < covered) {
-        throw new BizError(`${old.color} 箱数不能少于已覆盖的 ${covered} 箱（含占用/本单池/待入库/已送）`);
+      // 已分配/入库后仍可改小箱数：下限只卡已送；不自动重分配、不改待入库/占用/本单池
+      if (boxCount < old.deliveredQty) {
+        throw new BizError(`${old.color} 箱数不能少于已送 ${old.deliveredQty} 箱`);
       }
       // 已排单后不允许改单价，避免送货金额与收款对不上
       const nextPrice = scheduleApplied(order.status) ? old.unitPrice : unitPrice;
       kept.add(old.id);
       return blankLine({ ...old, boxCount, unitPrice: nextPrice, remark: text(raw.remark) });
     }
-    if (scheduleApplied(order.status) && !old) {
-      throw new BizError("已排单后不能再新增产品行，请新建销售单");
-    }
+    // 允许已排单后新增产品行（加货）；新行走后续分配/安排
     return blankLine({
       id: text(raw.id) || uid("l"),
       productId: product.id,
@@ -875,15 +869,30 @@ function issuedPartQty(order: SalesOrder, partId: string) {
   return (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
 }
 
-/** 按成品行计算还要分配的配件；共用件按订单成品顺序归账，已齐的款不会再被扣去他款 */
-function allocatePlanForLines(db: DB, order: SalesOrder, lineIds: string[]) {
+/** 解析分配/安排时传入的计划实产（按行） */
+function plannedProduceMap(raw: unknown) {
+  const map = new Map<string, number>();
+  if (!Array.isArray(raw)) return map;
+  for (const input of raw) {
+    const lineId = String(input?.lineId || "");
+    if (!lineId) continue;
+    const qty = Number(input?.qtyToProduce);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    map.set(lineId, Math.floor(qty));
+  }
+  return map;
+}
+
+/** 按成品行计算还要分配的配件（只计包装实产箱，成品占用不计；实产可高于短差）；共用件按成品顺序归账 */
+function allocatePlanForLines(db: DB, order: SalesOrder, lineIds: string[], plannedProduce?: Map<string, number>) {
   const selected = new Set(lineIds);
   const want = new Map<string, number>();
   const productIds: string[] = [];
   const seenProduct = new Set<string>();
   for (const line of order.lines) {
     if (!selected.has(line.id)) continue;
-    const pieces = line.boxCount * line.packQty;
+    const planned = plannedProduce?.get(line.id);
+    const pieces = linePartsNeedBoxes(line, db.stocks, planned) * line.packQty;
     mergePartNeed(want, lineBomPiecesNeed(db, line, pieces));
     if (!seenProduct.has(line.productId)) {
       seenProduct.add(line.productId);
@@ -893,14 +902,42 @@ function allocatePlanForLines(db: DB, order: SalesOrder, lineIds: string[]) {
   const toIssue = new Map<string, number>();
   for (const [partId, need] of want) {
     let covered = 0;
-    for (const productId of productIds) covered += issuedCoveredForProduct(order, productId, partId, db);
+    for (const productId of productIds) {
+      covered += issuedCoveredForProduct(order, productId, partId, { products: db.products, stocks: db.stocks });
+    }
     const gap = Math.max(0, need - covered);
     if (gap > 0) toIssue.set(partId, gap);
   }
   return { want, toIssue };
 }
 
-function productLinesReadyToAllocate(db: DB, order: SalesOrder) {
+/** 按当前实产补齐未分配配件（安排包装时短差之上的超额也要扣） */
+function issuePartsForProduceGap(db: DB, user: Actor, order: SalesOrder, note: string) {
+  const lineIds = order.lines.filter((line) => line.qtyToProduce > 0).map((line) => line.id);
+  if (!lineIds.length) return "";
+  const { toIssue } = allocatePlanForLines(db, order, lineIds);
+  if (![...toIssue.values()].some((qty) => qty > 0)) return "";
+  for (const [partId, qty] of toIssue) {
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    const avail = partAvail(db, part);
+    if (avail < qty) {
+      throw new BizError(
+        `实产所需配件不足：${part.name} 还要 ${qty}${part.unit}，可用只有 ${avail}${part.unit}。请先备齐配件或减少实产箱数。`,
+      );
+    }
+  }
+  return issueScheduledParts(
+    db,
+    user,
+    order,
+    [...toIssue.entries()].map(([partId, qty]) => ({ partId, qty })),
+    true,
+    note,
+  );
+}
+
+function productLinesReadyToAllocate(db: DB, order: SalesOrder, plannedProduce?: Map<string, number>) {
   const ready: { productId: string; lineIds: string[]; label: string }[] = [];
   const seen = new Set<string>();
   const availLeft = new Map<string, number>();
@@ -911,7 +948,7 @@ function productLinesReadyToAllocate(db: DB, order: SalesOrder) {
     seen.add(line.productId);
     const group = order.lines.filter((item) => item.productId === line.productId);
     const lineIds = group.map((item) => item.id);
-    const { toIssue } = allocatePlanForLines(db, order, lineIds);
+    const { toIssue } = allocatePlanForLines(db, order, lineIds, plannedProduce);
     if (![...toIssue.values()].some((qty) => qty > 0)) continue;
     let ok = true;
     for (const [partId, qty] of toIssue) {
@@ -950,29 +987,14 @@ function rejectOverIssue(db: DB, raw: unknown) {
   }
 }
 
-function orderBomNeed(db: DB, order: SalesOrder) {
-  const needs = new Map<string, number>();
-  for (const line of order.lines) {
-    const pieces = line.boxCount * line.packQty;
-    if (pieces <= 0) continue;
-    const product = db.products.find((item) => item.id === line.productId);
-    for (const link of product?.bom || []) {
-      const qty = pieces * Math.max(0, link.qty);
-      if (qty <= 0) continue;
-      needs.set(link.partId, (needs.get(link.partId) || 0) + qty);
-    }
-  }
-  return needs;
-}
-
 function takePartsForPackaging(db: DB, _user: Actor, order: SalesOrder, _piecesByLine: Map<string, number>, _raw: unknown, _append: boolean) {
-  // 已安排占用/包装的行：按该行订单箱数校验配件；本轮填 0 暂缓的行、外购行不校验
+  // 仅「要生产包装」的箱数校验配件；纯占用成品库存不消耗配件，不要求分配齐
   const needs = new Map<string, number>();
   for (const line of order.lines) {
-    if (line.qtyToProduce <= 0 && line.qtyFromStock <= 0) continue;
+    if (line.qtyToProduce <= 0) continue;
     const product = db.products.find((item) => item.id === line.productId);
     if (product?.source === "buy") continue;
-    mergePartNeed(needs, lineBomPiecesNeed(db, line, line.boxCount * line.packQty));
+    mergePartNeed(needs, lineBomPiecesNeed(db, line, line.qtyToProduce * line.packQty));
   }
   if (!needs.size) return "";
   const shorts: string[] = [];
@@ -984,7 +1006,7 @@ function takePartsForPackaging(db: DB, _user: Actor, order: SalesOrder, _piecesB
     if (issued < need) shorts.push(`${part.name} 还差分配 ${need - issued}${part.unit}`);
     else names.push(`${part.name} ${need}${part.unit}`);
   }
-  if (shorts.length) throw new BizError(`本轮要包装的成品配件还没分配齐。${shorts.join("，")}。单款齐了可先包装该款，其它行填 0。`);
+  if (shorts.length) throw new BizError(`本轮要包装的成品配件还没分配齐。${shorts.join("，")}。单款齐了可先包装该款，其它行填 0；纯占用库存无需配件。`);
   return names.join("，");
 }
 
@@ -1254,7 +1276,14 @@ function deleteWorkOrder(db: DB, user: Actor, id: string) {
 function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>) {
   if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以分配配件");
   const order = mustOrder(db, String(payload.orderId || ""));
-  const planned = orderBomNeed(db, order);
+  // 可带 lines:[{lineId,qtyToProduce}]：实产高于短差时按实产计配件
+  const producePlan = plannedProduceMap(payload.lines);
+  const planned = allocatePlanForLines(
+    db,
+    order,
+    order.lines.map((line) => line.id),
+    producePlan,
+  ).want;
   const rawParts = Array.isArray(payload.parts) ? payload.parts : [];
   const singlePartId = String(payload.partId || "");
 
@@ -1270,7 +1299,7 @@ function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>)
       const part = db.parts.find((item) => item.id === partId);
       if (!part) throw new BizError("配件不存在");
       const need = planned.get(partId) || 0;
-      if (need <= 0) throw new BizError(`${part.name} 不在本单配件需求里`);
+      if (need <= 0) throw new BizError(`${part.name} 不在本单配件需求里（成品可占用的箱不分配配件）`);
       const issued = issuedPartQty(order, partId);
       const left = Math.max(0, need - issued);
       if (left <= 0) throw new BizError(`${part.name} 已分配够本单需求`);
@@ -1302,16 +1331,24 @@ function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>)
     label = product ? `${product.sku} ${product.name}` : productId;
     if (!lineIds.length) throw new BizError("订单里没有这款产品");
   } else if (!lineIds.length) {
-    const ready = productLinesReadyToAllocate(db, order);
+    const ready = productLinesReadyToAllocate(db, order, producePlan);
     if (!ready.length) {
-      const left = [...planned.entries()].filter(([partId, qty]) => qty > issuedPartQty(order, partId));
-      if (!left.length) throw new BizError("这张订单的配件已经分配完");
-      const tip = left
+      // 成品可全占用时无需配件：不算失败
+      const none = allocatePlanForLines(
+        db,
+        order,
+        order.lines.map((line) => line.id),
+        producePlan,
+      );
+      if (![...none.toIssue.values()].some((qty) => qty > 0)) {
+        pushEvent(order, user.name, "分配配件", "成品库存已够占用，无需分配配件");
+        return { id: order.id, skipped: true };
+      }
+      const tip = [...none.toIssue.entries()]
         .slice(0, 3)
         .map(([partId, qty]) => {
           const part = db.parts.find((item) => item.id === partId);
-          const gap = qty - issuedPartQty(order, partId);
-          return part ? `${part.name}还要${gap}${part.unit}（可用${partAvail(db, part)}${part.unit}）` : "";
+          return part ? `${part.name}还要${qty}${part.unit}（可用${partAvail(db, part)}${part.unit}）` : "";
         })
         .filter(Boolean)
         .join("，");
@@ -1321,8 +1358,11 @@ function allocateInboundParts(db: DB, user: Actor, payload: Record<string, any>)
     label = ready.map((item) => item.label).join("、");
   }
 
-  const { toIssue } = allocatePlanForLines(db, order, lineIds);
-  if (![...toIssue.values()].some((qty) => qty > 0)) throw new BizError(label ? `${label} 的配件已经分配完` : "这张订单的配件已经分配完");
+  const { toIssue } = allocatePlanForLines(db, order, lineIds, producePlan);
+  if (![...toIssue.values()].some((qty) => qty > 0)) {
+    pushEvent(order, user.name, "分配配件", label ? `${label}：成品可占用，无需分配配件` : "成品可占用，无需分配配件");
+    return { id: order.id, skipped: true };
+  }
   for (const [partId, qty] of toIssue) {
     const part = db.parts.find((item) => item.id === partId);
     if (!part) throw new BizError("配件不存在");
@@ -1609,7 +1649,8 @@ function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
       continue;
     }
     const product = db.products.find((item) => item.id === line.productId);
-    if (product?.source !== "buy" && !(product?.bom || []).some((link) => link.qty > 0)) {
+    // 只有要生产包装才必须关联 BOM；纯占用成品库存不要求配件
+    if (qtyToProduce > 0 && product?.source !== "buy" && !(product?.bom || []).some((link) => link.qty > 0)) {
       throw new BizError(`${line.sku || product?.name || "成品"} 还没关联配件，请先关联后再安排包装`);
     }
     if (qtyFromStock > line.boxCount) throw new BizError(`${line.color} 占用不能超过需求 ${line.boxCount} 箱`);
@@ -1658,11 +1699,15 @@ function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   order.scheduleAt = nowIso();
   order.scheduleNote = text(payload.note);
   order.shortageNote = "";
+  // 按实产补齐配件（短差之上多做的箱也要扣配件）
+  const topped = issuePartsForProduceGap(db, user, order, "安排包装分配出库");
   const pieces = new Map(order.lines.map((line) => [line.id, schedulePieces(line, line.qtyToProduce, false)]));
   const partText = takePartsForPackaging(db, user, order, pieces, payload.parts, false);
   order.partMakes = [];
   const summary = summaries.join("；");
-  const withParts = [summary, partText ? `配件已分配：${partText}` : ""].filter(Boolean).join("。");
+  const withParts = [summary, topped ? `配件出库：${topped}` : "", partText && !topped ? `配件已分配：${partText}` : ""]
+    .filter(Boolean)
+    .join("。");
 
   if (!anyProduce) {
     order.status = "ready_to_deliver";
@@ -1696,6 +1741,10 @@ function rejectSchedule(db: DB, user: Actor, orderId: string, reason: string) {
   if (!why) throw new BizError("请填写驳回原因");
   const order = mustOrder(db, orderId);
   if (order.status !== "pending_schedule") throw new BizError("只有待排单的订单可以驳回");
+  // 包装减货/驳回仅未分配配件时可做；已分配后请业务改箱数，勿走驳回
+  if ((order.partIssues || []).some((item) => item.qty > 0)) {
+    throw new BizError("已分配配件后不能驳回减货，请业务改小箱数；少发按申请数量出库");
+  }
   order.status = "schedule_rejected";
   order.rejectedReason = why;
   order.rejectedBy = user.name;
@@ -1784,7 +1833,7 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
       continue;
     }
     const product = db.products.find((item) => item.id === line.productId);
-    if (product?.source !== "buy" && !(product?.bom || []).some((link) => link.qty > 0)) {
+    if (produce > 0 && product?.source !== "buy" && !(product?.bom || []).some((link) => link.qty > 0)) {
       throw new BizError(`${line.sku || product?.name || "成品"} 还没关联配件，请先关联后再安排包装`);
     }
     if (from > gap) throw new BizError(`${line.color} 再占用不能超过还要排的 ${gap} 箱`);
@@ -1836,6 +1885,7 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
     inboundId = ticket.id;
   }
 
+  const topped = issuePartsForProduceGap(db, user, order, "继续包装分配出库");
   const pieces = new Map(adds.map((item) => [item.line.id, schedulePieces(item.line, item.produce, true)]));
   const partText = takePartsForPackaging(db, user, order, pieces, payload.parts, true);
   order.reschedule = false;
@@ -1857,7 +1907,9 @@ function addSchedule(db: DB, user: Actor, payload: Record<string, any>) {
     .filter((item) => item.from > 0 || item.produce > 0)
     .map((item) => `${item.line.color} 再占用 ${item.from}，再包装 ${item.produce}`)
     .join("；");
-  const withParts = [summary, partText ? `配件已分配：${partText}` : ""].filter(Boolean).join("。");
+  const withParts = [summary, topped ? `配件出库：${topped}` : "", partText && !topped ? `配件已分配：${partText}` : ""]
+    .filter(Boolean)
+    .join("。");
   pushEvent(order, user.name, "继续包装", withParts || "继续安排包装");
   if (inboundId) {
     const ticket = db.inbounds.find((item) => item.id === inboundId);
@@ -4411,7 +4463,7 @@ export function seed(): DB {
     shortageNote: "",
     remark: "演示单：混装需求 5 箱，成品仓现有 2 箱。排单时可占用 2 箱，并把实际生产改为 10 箱。订单仍只交付 5 箱，多出的入库后进公共库存。",
     creatorId: "u_sales",
-    creatorName: "黄佳萍",
+    creatorName: "黄佳驿",
     createdAt: at,
     updatedAt: at,
     submittedAt: at,
@@ -4434,20 +4486,20 @@ export function seed(): DB {
       }),
     ],
     events: [
-      { at, actor: "黄佳萍", action: "提交", detail: "提交给产品包装排单" },
-      { at, actor: "黄佳萍", action: "创建", detail: "创建销售单" },
+      { at, actor: "黄佳驿", action: "提交", detail: "提交给产品包装排单" },
+      { at, actor: "黄佳驿", action: "创建", detail: "创建销售单" },
     ],
   };
 
   const db: DB = {
     version: SCHEMA,
     users: [
-      { id: "u_sales", username: "sales", password: hashPassword("123456"), name: "黄佳萍", roles: ["sales"] },
-      { id: "u_pack", username: "pack", password: hashPassword("123456"), name: "林包装", roles: ["packaging"] },
-      { id: "u_machine", username: "machine", password: hashPassword("123456"), name: "周机修", roles: ["machine"] },
-      { id: "u_wh", username: "warehouse", password: hashPassword("123456"), name: "陈仓管", roles: ["warehouse"] },
+      { id: "u_sales", username: "sales", password: hashPassword("123456"), name: "黄佳驿", roles: ["sales"] },
+      { id: "u_pack", username: "pack", password: hashPassword("123456"), name: "杨家勇", roles: ["packaging"] },
+      { id: "u_machine", username: "machine", password: hashPassword("123456"), name: "李玉龙", roles: ["machine"] },
+      { id: "u_wh", username: "warehouse", password: hashPassword("123456"), name: "张文彬", roles: ["warehouse"] },
       { id: "u_admin", username: "admin", password: hashPassword("123456"), name: "系统管理员", roles: ["admin"] },
-      { id: "u_lead", username: "lead", password: hashPassword("123456"), name: "李主管", roles: ["sales", "packaging", "machine", "warehouse"] },
+      { id: "u_lead", username: "lead", password: hashPassword("123456"), name: "温帅", roles: ["sales", "packaging", "machine", "warehouse"] },
     ],
     customers: [
       { id: "c_le", name: "乐嘉", address: demo.address, contact: demo.contact },

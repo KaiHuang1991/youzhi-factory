@@ -50,7 +50,7 @@ function issuedOf(order: Pick<SalesOrder, "partIssues">, partId: string) {
  */
 export function orderPartsPendingAllocate(
   order: SalesOrder,
-  input: { products: Product[]; parts: Part[] },
+  input: { products: Product[]; parts: Part[]; stocks: StockRow[] },
 ) {
   const byPart = new Map<
     string,
@@ -92,7 +92,7 @@ export function orderPartsPendingAllocate(
 }
 
 /** 仍有配件缺口的成品 id（与分配按钮同一套归账） */
-export function productsNeedingAllocate(order: SalesOrder, input: { products: Product[] }) {
+export function productsNeedingAllocate(order: SalesOrder, input: { products: Product[]; stocks: StockRow[] }) {
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const line of order.lines) {
@@ -122,19 +122,51 @@ export function orderPartsComplete(
   return needing.every((id) => readyIds.has(id));
 }
 
-function lineOrderBomNeed(
-  line: SalesOrder["lines"][number],
-  input: { products: Product[] },
+/** 配件相关：包装在制/本单池箱数（成品仓占用 reservedRemaining 不耗配件） */
+export function linePartsHeldBoxes(
+  line: Pick<SalesOrder["lines"][number], "orderPool" | "qtyToProduce" | "receivedForOrder">,
 ) {
-  const need = new Map<string, number>();
-  const pieces = line.boxCount * line.packQty;
-  if (pieces <= 0) return need;
-  const product = input.products.find((item) => item.id === line.productId);
-  for (const link of product?.bom || []) {
-    const qty = pieces * Math.max(0, link.qty);
-    if (qty > 0) need.set(link.partId, (need.get(link.partId) || 0) + qty);
-  }
-  return need;
+  const pendingProduce = Math.max(0, line.qtyToProduce - line.receivedForOrder);
+  return Math.max(0, line.orderPool + pendingProduce);
+}
+
+/**
+ * 本行还需要配件覆盖的箱数（成品占用不计配件）：
+ * - 已安排/在制包装箱（含超额备货实产）
+ * - 或未安排时：扣掉可占用成品后的短差
+ * - plannedProduce：表单已填实产时按实产计（可高于短差，例短差 8、要做 12 → 12）
+ */
+export function linePartsNeedBoxes(
+  line: Pick<
+    SalesOrder["lines"][number],
+    | "boxCount"
+    | "deliveredQty"
+    | "reservedRemaining"
+    | "orderPool"
+    | "qtyToProduce"
+    | "receivedForOrder"
+    | "variantId"
+    | "warehouseId"
+  >,
+  stocks: StockRow[],
+  plannedProduce?: number,
+) {
+  const demandLeft = Math.max(0, line.boxCount - line.deliveredQty);
+  const coveredByPack = linePartsHeldBoxes(line);
+  const coveredByFg = Math.max(0, line.reservedRemaining);
+  const remaining = Math.max(0, demandLeft - coveredByFg - coveredByPack);
+  const stock = stocks.find(
+    (item) => item.itemType === "variant" && item.itemId === line.variantId && item.warehouseId === line.warehouseId,
+  );
+  const avail = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+  const futureProduce = Math.max(0, remaining - avail);
+  const byShortfall = coveredByPack + futureProduce;
+  const planned =
+    typeof plannedProduce === "number" && Number.isFinite(plannedProduce) && plannedProduce > 0
+      ? Math.floor(plannedProduce)
+      : 0;
+  // 实产可高于短差（多包装进库存），配件按较大者计；成品占用仍不占配件
+  return Math.max(byShortfall, planned, coveredByPack);
 }
 
 /** 仍由本单持有/在制的箱数（占用+本单池+待入库包装）；缺货箱不占已分配归账 */
@@ -144,12 +176,13 @@ export function lineKeptBoxes(line: Pick<SalesOrder["lines"][number], "boxCount"
   return Math.min(Math.max(0, line.boxCount - line.deliveredQty), Math.max(0, held));
 }
 
-function lineKeptBomNeed(
+function bomPiecesFromBoxes(
   line: SalesOrder["lines"][number],
+  boxes: number,
   input: { products: Product[] },
 ) {
   const need = new Map<string, number>();
-  const pieces = lineKeptBoxes(line) * line.packQty;
+  const pieces = Math.max(0, boxes) * line.packQty;
   if (pieces <= 0) return need;
   const product = input.products.find((item) => item.id === line.productId);
   for (const link of product?.bom || []) {
@@ -159,17 +192,36 @@ function lineKeptBomNeed(
   return need;
 }
 
+function lineOrderBomNeed(
+  line: SalesOrder["lines"][number],
+  input: { products: Product[]; stocks: StockRow[] },
+) {
+  return bomPiecesFromBoxes(line, linePartsNeedBoxes(line, input.stocks), input);
+}
+
+function lineKeptBomNeed(
+  line: SalesOrder["lines"][number],
+  input: { products: Product[] },
+) {
+  // 归账只认包装路径持有箱，成品占用不占配件已分配
+  return bomPiecesFromBoxes(line, linePartsHeldBoxes(line), input);
+}
+
 function productPartNeed(
   order: SalesOrder,
   productId: string,
   partId: string,
-  input: { products: Product[] },
+  input: { products: Product[]; stocks?: StockRow[] },
   mode: "full" | "kept",
 ) {
   let need = 0;
   for (const row of order.lines) {
     if (row.productId !== productId) continue;
-    need += (mode === "kept" ? lineKeptBomNeed(row, input) : lineOrderBomNeed(row, input)).get(partId) || 0;
+    if (mode === "kept") {
+      need += lineKeptBomNeed(row, input).get(partId) || 0;
+    } else {
+      need += lineOrderBomNeed(row, { products: input.products, stocks: input.stocks || [] }).get(partId) || 0;
+    }
   }
   return need;
 }
@@ -183,7 +235,7 @@ export function issuedCoveredForProduct(
   order: SalesOrder,
   productId: string,
   partId: string,
-  input: { products: Product[] },
+  input: { products: Product[]; stocks?: StockRow[] },
 ) {
   let left = issuedOf(order, partId);
   const productIds: string[] = [];
@@ -215,7 +267,7 @@ export function issuedCoveredForProduct(
   return (keptTake.get(productId) || 0) + (gapTake.get(productId) || 0);
 }
 
-function productBomNeed(order: SalesOrder, productId: string, input: { products: Product[] }) {
+function productBomNeed(order: SalesOrder, productId: string, input: { products: Product[]; stocks: StockRow[] }) {
   const need = new Map<string, number>();
   for (const row of order.lines) {
     if (row.productId !== productId) continue;
@@ -271,17 +323,18 @@ export function productsReadyToAllocate(
   return ready;
 }
 
-/** 某成品行按订单箱数所需配件是否已分配够（可先安排该款包装；未关联配件不算齐；外购无需配件） */
+/** 某成品行按「需包装生产」箱数所需配件是否已分配够；纯占用/外购无需配件视为齐 */
 export function linePartsIssuedForProduce(
   order: SalesOrder,
   line: SalesOrder["lines"][number],
   _produceBoxes: number,
-  input: { products: Product[]; parts: Part[] },
+  input: { products: Product[]; parts: Part[]; stocks: StockRow[] },
 ) {
   const product = input.products.find((item) => item.id === line.productId);
   if (product?.source === "buy") return true;
   const want = productBomNeed(order, line.productId, input);
-  if (![...want.values()].some((qty) => qty > 0)) return false;
+  // 成品库存已够、无需生产包装 → 不需要配件
+  if (![...want.values()].some((qty) => qty > 0)) return true;
   for (const [partId, need] of want) {
     if (issuedCoveredForProduct(order, line.productId, partId, input) < need) return false;
   }
@@ -359,13 +412,13 @@ export function packagingOrdersBadge(input: {
 }) {
   const ids = new Set<string>();
   for (const order of ordersOpenForAllocate(input.orders, input.workOrders)) {
-    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders);
+    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders, input.stocks);
     const hasUnallocated = needs.some((line) => issuedOf(order, line.partId) < line.qty);
     if (hasUnallocated) {
       ids.add(order.id);
       continue;
     }
-    if (orderReadyToPack(order, input.products, input.parts, input.workOrders)) {
+    if (orderReadyToPack(order, input.products, input.parts, input.workOrders, input.stocks)) {
       ids.add(order.id);
       continue;
     }

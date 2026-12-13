@@ -13,7 +13,7 @@ import { Modal, PageHeader } from "./ui";
 type Draft = { id?: string; name: string; contact: string; address: string };
 
 export function CustomersPage() {
-  const { state, act, busy, notify } = useStore();
+  const { state, act, busy, notify, openTab } = useStore();
   const [values, setValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -135,9 +135,13 @@ export function CustomersPage() {
                       >
                         编辑
                       </button>
-                      <Link className="btn btn-sm" href={`/orders/new?customer=${encodeURIComponent(customer.name)}`}>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        onClick={() => openTab(`/orders/new?customer=${encodeURIComponent(customer.name)}`)}
+                      >
                         开单
-                      </Link>
+                      </button>
                       <button className="btn btn-sm" type="button" onClick={() => setRemoving(customer)}>
                         删除
                       </button>

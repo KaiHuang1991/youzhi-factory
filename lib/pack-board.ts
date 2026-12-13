@@ -22,9 +22,21 @@ export type PackBoardGap = {
   floorGap: number;
 };
 
+export type PackBoardNeed = {
+  partId: string;
+  sku: string;
+  name: string;
+  spec: string;
+  unit: string;
+  qty: number;
+  covered: number;
+  /** 配件仓可用库存（onHand − reserved） */
+  avail: number;
+};
+
 export type PackBoardRow = {
   order: SalesOrder;
-  needs: { partId: string; sku: string; name: string; spec: string; unit: string; qty: number; covered: number }[];
+  needs: PackBoardNeed[];
   gaps: PackBoardGap[];
   readyProducts: { productId: string; label: string; lineIds: string[] }[];
   allComplete: boolean;
@@ -59,15 +71,19 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
   return packBoardOrders(state)
     .map((order) => {
       const pending = orderPartsPendingAllocate(order, state);
-      const needs = pending.map((line) => ({
-        partId: line.partId,
-        sku: line.sku,
-        name: line.name,
-        spec: line.spec,
-        unit: line.unit,
-        qty: line.need,
-        covered: line.covered,
-      }));
+      const needs = pending.map((line) => {
+        const avail = partAvailOf(state, line.partId);
+        return {
+          partId: line.partId,
+          sku: line.sku,
+          name: line.name,
+          spec: line.spec,
+          unit: line.unit,
+          qty: line.need,
+          covered: line.covered,
+          avail,
+        };
+      });
       const gaps = pending
         .filter((line) => line.left > 0)
         .map((line) => {
@@ -96,7 +112,15 @@ export function buildPackBoardRows(state: PublicState): PackBoardRow[] {
               const left = lineUncovered(line, openForOrderQty(state.workOrders, order.id, line.id));
               if (left <= 0) return false;
               if (line.qtyToProduce > 0 || line.qtyFromStock > 0) return false;
-              return linePartsIssuedForProduce(order, line, line.boxCount, state);
+              const stock = state.stocks.find(
+                (item) => item.itemType === "variant" && item.itemId === line.variantId && item.warehouseId === line.warehouseId,
+              );
+              const avail = stock ? Math.max(0, stock.onHand - stock.reserved) : 0;
+              const from = Math.min(avail, left);
+              const short = Math.max(0, left - from);
+              // 有成品可占用即可排；短差要包装才要求配件齐
+              if (from > 0) return true;
+              return short > 0 && linePartsIssuedForProduce(order, line, short, state);
             })
             .map((line) => {
               const product = state.products.find((item) => item.id === line.productId);

@@ -635,7 +635,7 @@ function OrderScheduleDetail({ id }: { id: string }) {
   if (!state) return null;
   const order = state.orders.find((item) => item.id === id);
   if (!order) return <PageHeader title="没有这张排单" />;
-  const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders);
+  const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks);
   return (
     <div>
       <PageHeader title={order.orderNo} desc={`${order.customerName} · 配件在排单页分配，这张销售单不再单独排单。`} extra={<Link className="btn" href="/schedule">返回排单</Link>} />

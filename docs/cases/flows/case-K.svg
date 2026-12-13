@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="684" viewBox="0 0 720 684">
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <text x="360" y="24" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" fill="#1F4E79">场景 K：跨部门权限拦截</text>
+  <rect x="80" y="36" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="62" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">1. 黄佳驿（业务）</text>
+  <text x="360" y="80" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">尝试排单</text>
+  <text x="360" y="98" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：YZ202612130012</text>
+  <text x="360" y="116" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 已拦截：只有产品包装可以确认排单</text>
+  <line x1="360" y1="138" x2="360" y2="156" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,162 354,152 366,152" fill="#2563EB"/>
+  <rect x="80" y="164" width="560" height="100" rx="10" ry="10" fill="#FFEDD5" stroke="#C2410C" stroke-width="2"/>
+  <text x="360" y="190" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">2. 李玉龙（生产部）</text>
+  <text x="360" y="208" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">尝试确认成品入库</text>
+  <text x="360" y="226" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：假入库单</text>
+  <text x="360" y="244" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 已拦截：只有仓库可以确认入库</text>
+  <line x1="360" y1="266" x2="360" y2="284" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,290 354,280 366,280" fill="#2563EB"/>
+  <rect x="80" y="292" width="560" height="100" rx="10" ry="10" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+  <text x="360" y="318" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">3. 张文彬（仓库）</text>
+  <text x="360" y="336" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">尝试分配配件</text>
+  <text x="360" y="354" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：YZ202612130012</text>
+  <text x="360" y="372" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 已拦截：只有产品包装可以分配配件</text>
+  <line x1="360" y1="394" x2="360" y2="412" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,418 354,408 366,408" fill="#2563EB"/>
+  <rect x="80" y="420" width="560" height="100" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="446" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">4. 杨家勇（包装）</text>
+  <text x="360" y="464" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">尝试确认出库</text>
+  <text x="360" y="482" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：假出库单</text>
+  <text x="360" y="500" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 已拦截：只有仓库可以确认出库</text>
+  <line x1="360" y1="522" x2="360" y2="540" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,546 354,536 366,536" fill="#2563EB"/>
+  <rect x="80" y="548" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="574" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">5. 黄佳驿（业务）</text>
+  <text x="360" y="592" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">尝试再排单</text>
+  <text x="360" y="610" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：YZ202612130012</text>
+  <text x="360" y="628" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 已拦截：再排单功能已停用</text>
+</svg>

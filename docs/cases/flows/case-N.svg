@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1470" viewBox="0 0 720 1470">
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <text x="360" y="24" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" fill="#1F4E79">场景 N：已分配后改小箱数不重分配</text>
+  <rect x="80" y="36" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="62" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">1. 黄佳驿（业务）</text>
+  <text x="360" y="80" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">开单提交</text>
+  <text x="360" y="98" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：蓝色 3 箱</text>
+  <text x="360" y="116" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="138" x2="360" y2="156" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,162 354,152 366,152" fill="#2563EB"/>
+  <rect x="80" y="164" width="560" height="100" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="190" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">2. 杨家勇（包装）</text>
+  <text x="360" y="208" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">分配配件</text>
+  <text x="360" y="226" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：齐套</text>
+  <text x="360" y="244" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="266" x2="360" y2="284" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,290 354,280 366,280" fill="#2563EB"/>
+  <rect x="80" y="292" width="560" height="118" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="318" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">3. 杨家勇（包装）</text>
+  <text x="360" y="336" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">已分配后尝试驳回</text>
+  <text x="360" y="354" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：应被拒</text>
+  <text x="360" y="372" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">✓ 已拦截：已分配配件后不能驳回减货，请业务改小箱数；少发按</text>
+  <text x="360" y="390" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">申请数量出库</text>
+  <line x1="360" y1="412" x2="360" y2="430" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,436 354,426 366,426" fill="#2563EB"/>
+  <rect x="80" y="438" width="560" height="100" rx="10" ry="10" fill="#D1FAE5" stroke="#047857" stroke-width="2"/>
+  <text x="360" y="464" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">4. 杨家勇（包装）</text>
+  <text x="360" y="482" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">安排包装</text>
+  <text x="360" y="500" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：生产 3</text>
+  <text x="360" y="518" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="540" x2="360" y2="558" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,564 354,554 366,554" fill="#2563EB"/>
+  <rect x="80" y="566" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="592" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">5. 黄佳驿（业务）</text>
+  <text x="360" y="610" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">改小箱数为 2</text>
+  <text x="360" y="628" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：不重分配</text>
+  <text x="360" y="646" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="668" x2="360" y2="686" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,692 354,682 366,682" fill="#2563EB"/>
+  <rect x="80" y="694" width="560" height="100" rx="10" ry="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="360" y="720" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">6. 系统</text>
+  <text x="360" y="738" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">箱数已改</text>
+  <text x="360" y="756" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：蓝色</text>
+  <text x="360" y="774" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 箱数=2</text>
+  <line x1="360" y1="796" x2="360" y2="814" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,820 354,810 366,810" fill="#2563EB"/>
+  <rect x="80" y="822" width="560" height="100" rx="10" ry="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="360" y="848" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">7. 系统</text>
+  <text x="360" y="866" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">待入库未改</text>
+  <text x="360" y="884" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：RK202612130026</text>
+  <text x="360" y="902" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 本单份额=3</text>
+  <line x1="360" y1="924" x2="360" y2="942" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,948 354,938 366,938" fill="#2563EB"/>
+  <rect x="80" y="950" width="560" height="100" rx="10" ry="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="360" y="976" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">8. 系统</text>
+  <text x="360" y="994" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">配件分配未撤回</text>
+  <text x="360" y="1012" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：partIssues</text>
+  <text x="360" y="1030" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 仍保留</text>
+  <line x1="360" y1="1052" x2="360" y2="1070" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,1076 354,1066 366,1066" fill="#2563EB"/>
+  <rect x="80" y="1078" width="560" height="100" rx="10" ry="10" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+  <text x="360" y="1104" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">9. 张文彬（仓库）</text>
+  <text x="360" y="1122" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">确认包装入库</text>
+  <text x="360" y="1140" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：RK202612130026</text>
+  <text x="360" y="1158" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="1180" x2="360" y2="1198" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,1204 354,1194 366,1194" fill="#2563EB"/>
+  <rect x="80" y="1206" width="560" height="100" rx="10" ry="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="360" y="1232" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">10. 黄佳驿（业务）</text>
+  <text x="360" y="1250" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">按新箱数申请发货</text>
+  <text x="360" y="1268" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：2 箱</text>
+  <text x="360" y="1286" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+  <line x1="360" y1="1308" x2="360" y2="1326" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="360,1332 354,1322 366,1322" fill="#2563EB"/>
+  <rect x="80" y="1334" width="560" height="100" rx="10" ry="10" fill="#EDE9FE" stroke="#6D28D9" stroke-width="2"/>
+  <text x="360" y="1360" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="700" fill="#0F172A">11. 张文彬（仓库）</text>
+  <text x="360" y="1378" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">按申请确认出库</text>
+  <text x="360" y="1396" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#334155">内容：CK202612130014</text>
+  <text x="360" y="1414" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="400" fill="#166534">✓ 成功</text>
+</svg>

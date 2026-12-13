@@ -35,7 +35,7 @@ import { Empty, PageHeader } from "./ui";
 import type { PublicState, SalesOrder } from "@/lib/types";
 
 function packReady(order: SalesOrder, state: PublicState) {
-  return orderReadyToPack(order, state.products, state.parts, state.workOrders);
+  return orderReadyToPack(order, state.products, state.parts, state.workOrders, state.stocks);
 }
 
 function statusCell(order: SalesOrder, state: PublicState) {
@@ -167,7 +167,7 @@ function OrderTable({
 }
 
 export function OrdersPage() {
-  const { state } = useStore();
+  const { state, openTab } = useStore();
   const [values, setValues] = useState<Record<string, string>>({});
   const [openPage, setOpenPage] = useState(1);
   const [donePage, setDonePage] = useState(1);
@@ -197,7 +197,13 @@ export function OrdersPage() {
       <PageHeader
         title="销售单"
         desc="发货进度各部门一致：列表「发货进度」显示已送箱数（如已送 12/24 箱）。上方未完成、下方已完成；侧栏角标为未完成数量。"
-        extra={can(role, ["sales"]) ? <Link className="btn btn-primary" href="/orders/new">新建销售单</Link> : null}
+        extra={
+          can(role, ["sales"]) ? (
+            <button className="btn btn-primary" type="button" onClick={() => openTab("/orders/new")}>
+              新建销售单
+            </button>
+          ) : null
+        }
       />
       {role === "packaging" || role === "admin" ? <PackBoardCard /> : null}
       <FilterPanel

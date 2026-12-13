@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   COMPANY,
   INBOUND_STATUS_LABEL,
@@ -45,7 +45,7 @@ import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { isBuyProduct } from "@/lib/part-demand";
-import { issuedCoveredForProduct, linePartsIssuedForProduce, productsReadyToAllocate } from "@/lib/schedule-doc";
+import { issuedCoveredForProduct, linePartsIssuedForProduce, linePartsNeedBoxes, productsReadyToAllocate } from "@/lib/schedule-doc";
 import { uid } from "@/lib/uid";
 import { PartSearch } from "./part-picker";
 import { OrderForm } from "./order-form";
@@ -78,7 +78,7 @@ type PartRow = {
 
 export function OrderDetail({ id, startEditing = false }: { id: string; startEditing?: boolean }) {
   const router = useRouter();
-  const { state, act, busy, notify } = useStore();
+  const { state, act, busy, notify, openTab } = useStore();
   const pageRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(startEditing);
   const [plan, setPlan] = useState<Plan>({});
@@ -124,14 +124,11 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         order.status !== "pending_schedule"
           ? lineUncovered(line, openForOrderQty(state.workOrders, order.id, line.id))
           : line.boxCount;
-      const partsOk = linePartsIssuedForProduce(order, line, Math.max(0, demand), state);
-      if (!partsOk && demand > 0) {
-        // 配件未齐的款本轮默认暂缓，齐了的可先包装
-        next[line.id] = { from: 0, produce: 0 };
-        continue;
-      }
       const from = Math.min(avail, demand);
-      next[line.id] = { from, produce: Math.max(0, demand - from) };
+      const short = Math.max(0, demand - from);
+      const partsOk = linePartsIssuedForProduce(order, line, short, state);
+      // 有成品库存可直接占用，不看配件；短差要包装时才要求配件齐
+      next[line.id] = { from, produce: short > 0 && partsOk ? short : 0 };
     }
     setPlan(next);
     setPlanFor(order.id);
@@ -197,7 +194,10 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         source: product.source === "buy" ? "buy" : "make",
       };
       current.produced += produce * line.packQty;
-      if (order.status === "pending_schedule") current.ordered += line.boxCount * line.packQty;
+      // 未填实产时按短差（扣成品可用）估配件，不用整单箱数
+      if (order.status === "pending_schedule") {
+        current.ordered += linePartsNeedBoxes(line, state.stocks) * line.packQty;
+      }
       current.bom = product.bom || [];
       current.source = product.source === "buy" ? "buy" : "make";
       products.set(product.id, current);
@@ -237,18 +237,28 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     return { rows, products: [...products.values()] };
   }, [state, order, plan, bomDraft]);
 
-  const problems = useMemo(() => {
-    if (!state || !order || !scheduling) return [];
-    const list: string[] = [];
+  const scheduleHints = useMemo(() => {
+    type PartShort = { partId: string; name: string; unit: string; gap: number; avail: number; short: number };
+    if (!state || !order || !scheduling) {
+      return {
+        problems: [] as string[],
+        tips: [] as string[],
+        partShorts: [] as PartShort[],
+        linePartShorts: {} as Record<string, PartShort[]>,
+      };
+    }
+    const problems: string[] = [];
+    const tips: string[] = [];
     let anyPack = false;
     const packNeed = new Map<string, number>();
+    const linePartNeed = new Map<string, Map<string, number>>();
     const adding = order.status !== "pending_schedule";
     for (const line of order.lines) {
       const item = plan[line.id];
       if (!item) continue;
       const row = state.stocks.find((stock) => stock.itemType === "variant" && stock.itemId === line.variantId && stock.warehouseId === line.warehouseId);
       const avail = row ? row.onHand - row.reserved : 0;
-      if (item.from < 0 || item.produce < 0) list.push(`${line.color} 数量不能为负`);
+      if (item.from < 0 || item.produce < 0) problems.push(`${line.color} 数量不能为负`);
       const demand = adding
         ? lineUncovered(line, openForOrderQty(state.workOrders, order.id, line.id))
         : line.boxCount;
@@ -256,27 +266,66 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
       if (item.from === 0 && item.produce === 0 && !(adding && line.qtyToProduce > 0)) continue;
       if (item.from > 0 || item.produce > 0) anyPack = true;
       if (item.from > 0 || item.produce > 0) {
-        if (item.from > demand) list.push(`${line.color} 占用不能超过${adding ? "还要排的箱数" : "需求"}`);
-        if (item.from > avail) list.push(`${line.color} 可用只有 ${avail} 箱`);
-        if (item.produce < demand - item.from) list.push(`${line.color} 实际生产不能小于短差（不排本款请填 0）`);
+        if (item.from > demand) problems.push(`${line.color} 占用不能超过${adding ? "还要排的箱数" : "需求"}`);
+        if (item.from > avail) problems.push(`${line.color} 可用只有 ${avail} 箱`);
+        if (item.produce < demand - item.from) problems.push(`${line.color} 实际生产不能小于短差（不排本款请填 0）`);
       }
-      // 与后台一致：已安排包装的行按订单箱数校验配件
+      // 按本轮实产箱数校验配件（可高于短差多包装进库存；成品占用不计）
       if (willProduce || item.produce > 0 || (adding && line.qtyToProduce > 0)) {
         const product = state.products.find((entry) => entry.id === line.productId);
+        const produceBoxes = Math.max(
+          item.produce || 0,
+          adding && item.produce === 0 ? line.qtyToProduce : 0,
+        );
+        const mine = linePartNeed.get(line.id) || new Map<string, number>();
         for (const link of product?.bom || []) {
-          const qty = line.boxCount * line.packQty * Math.max(0, link.qty);
-          if (qty > 0) packNeed.set(link.partId, (packNeed.get(link.partId) || 0) + qty);
+          const qty = produceBoxes * line.packQty * Math.max(0, link.qty);
+          if (qty <= 0) continue;
+          packNeed.set(link.partId, (packNeed.get(link.partId) || 0) + qty);
+          mine.set(link.partId, (mine.get(link.partId) || 0) + qty);
         }
+        linePartNeed.set(line.id, mine);
       }
     }
-    if (!anyPack) list.push("请至少安排一款产品；配件未齐的行填 0 可先排齐了的款");
+    if (!anyPack) problems.push("请至少安排一款产品；配件未齐的行填 0 可先排齐了的款");
+    const partShorts: PartShort[] = [];
+    const shortPartIds = new Set<string>();
     for (const [partId, need] of packNeed) {
       const part = state.parts.find((item) => item.id === partId);
       const issued = (order.partIssues || []).filter((item) => item.partId === partId).reduce((sum, item) => sum + item.qty, 0);
-      if (need > issued) list.push(`${part?.name || partId} 还差分配 ${need - issued}${part?.unit || ""}（只校验本轮要包装的款）`);
+      const gap = need - issued;
+      if (gap <= 0) continue;
+      const stock = state.stocks.find(
+        (row) => row.itemType === "part" && row.itemId === partId && row.warehouseId === part?.warehouseId,
+      );
+      const partAvail = stock ? stock.onHand - stock.reserved : 0;
+      const label = part?.name || partId;
+      const unit = part?.unit || "";
+      // 库存够：安排包装时会按实产自动补扣，不拦确认；库存不够才拦截
+      if (partAvail < gap) {
+        const short = gap - partAvail;
+        partShorts.push({ partId, name: label, unit, gap, avail: partAvail, short });
+        shortPartIds.add(partId);
+        problems.push(`${label} 还缺 ${short}${unit}（实产需再扣 ${gap}${unit}，可用 ${partAvail}${unit}）`);
+      } else {
+        tips.push(`${label} 将按实产再扣 ${gap}${unit}（可用 ${partAvail}${unit}）`);
+      }
     }
-    return list;
+    // 按行归集：本行实产用到的不足配件（输入框标红 + 行下提示）
+    const linePartShorts: Record<string, PartShort[]> = {};
+    for (const [lineId, needs] of linePartNeed) {
+      const rows: PartShort[] = [];
+      for (const [partId, lineNeed] of needs) {
+        if (!shortPartIds.has(partId)) continue;
+        const found = partShorts.find((item) => item.partId === partId);
+        if (!found) continue;
+        rows.push({ ...found, gap: Math.min(found.gap, lineNeed) });
+      }
+      if (rows.length) linePartShorts[lineId] = rows;
+    }
+    return { problems, tips, partShorts, linePartShorts };
   }, [state, order, plan, scheduling]);
+  const problems = scheduleHints.problems;
 
   if (!state) return null;
   if (!order) return <PageHeader title="没有这张销售单" />;
@@ -427,13 +476,10 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     for (const line of order!.lines) {
       const avail = Math.max(0, availOf(line));
       const demand = demandOf(line);
-      const partsOk = linePartsIssuedForProduce(order!, line, Math.max(0, demand), state!);
-      if (!partsOk && demand > 0) {
-        next[line.id] = { from: 0, produce: 0 };
-        continue;
-      }
       const from = Math.min(avail, demand);
-      next[line.id] = { from, produce: Math.max(0, demand - from) };
+      const short = Math.max(0, demand - from);
+      const partsOk = linePartsIssuedForProduce(order!, line, short, state!);
+      next[line.id] = { from, produce: short > 0 && partsOk ? short : 0 };
     }
     setPlan(next);
   }
@@ -446,6 +492,14 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
       next[line.id] = { from, produce: Math.max(line.boxCount - from, 10) };
     }
     setPlan(next);
+  }
+
+  /** 分配配件时带上表单实产，短差之上多做的箱也按实产扣配件 */
+  function allocateProduceLines(productId?: string) {
+    return order!.lines
+      .filter((line) => !productId || line.productId === productId)
+      .map((line) => ({ lineId: line.id, qtyToProduce: plan[line.id]?.produce || 0 }))
+      .filter((row) => row.qtyToProduce > 0);
   }
 
   async function confirmSchedule() {
@@ -536,8 +590,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     );
     downloadCsv(`${order.orderNo}.csv`, [`客户,${csvCell(order.customerName)}`, `单号,${csvCell(order.orderNo)}`, `合同金额,${orderAmount(order)}`, "", header.join(","), ...rows].join("\n"));
   }
-  const partRows = scheduling ? [] : collectPartNeeds(state, order);
-  const assignNeeds = orderPartNeeds(order, state.products, state.parts, state.workOrders).map((line) => {
+  const assignNeeds = orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks).map((line) => {
     const issued = (order.partIssues || []).filter((item) => item.partId === line.partId).reduce((sum, item) => sum + item.qty, 0);
     const part = state.parts.find((item) => item.id === line.partId);
     const stock = part ? state.stocks.find((item) => item.itemType === "part" && item.itemId === part.id && item.warehouseId === part.warehouseId) : undefined;
@@ -557,16 +610,31 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     order.lines.every((line) => line.receivedForOrder <= 0 && line.receivedExcess <= 0 && line.deliveredQty <= 0);
   const readyProducts = productsReadyToAllocate(order, state);
   const canAllocate = readyProducts.length > 0;
-  const needsBom = partPlan.products.some((product) => !isBuyProduct(product) && product.bom.length === 0);
+  const missingBom = partPlan.products.some((product) => !isBuyProduct(product) && product.bom.length === 0);
   const buyOnly =
     partPlan.products.length > 0 && partPlan.products.every((product) => isBuyProduct(product));
+  const someLineOccupiable = order.lines.some((line) => Math.min(Math.max(0, availOf(line)), demandOf(line)) > 0);
+  const needsProduce = order.lines.some((line) => {
+    const demand = demandOf(line);
+    return Math.max(0, demand - Math.min(Math.max(0, availOf(line)), demand)) > 0;
+  });
+  // 只有还要包装生产且缺 BOM 时才卡「先关联配件」；纯占用成品不要求配件
+  const needsBom = missingBom && needsProduce && !someLineOccupiable;
   const partsReady =
-    !needsBom && ((assignNeeds.length > 0 && !assignLeft) || (assignNeeds.length === 0 && buyOnly));
+    !missingBom && ((assignNeeds.length > 0 && !assignLeft) || (assignNeeds.length === 0 && buyOnly));
   const someLinePackable =
-    !needsBom && order.lines.some((line) => line.boxCount > 0 && linePartsIssuedForProduce(order, line, line.boxCount, state));
+    !missingBom &&
+    order.lines.some((line) => {
+      const demand = demandOf(line);
+      const from = Math.min(Math.max(0, availOf(line)), demand);
+      const short = Math.max(0, demand - from);
+      return short > 0 && linePartsIssuedForProduce(order, line, short, state);
+    });
+  // 有成品可占用即可安排；要包装生产才卡配件齐套
   const canShowPack =
     !needsBom &&
-    (partsReady ||
+    (someLineOccupiable ||
+      partsReady ||
       someLinePackable ||
       buyOnly ||
       order.lines.some((line) => (plan[line.id]?.produce || 0) > 0 || (plan[line.id]?.from || 0) > 0));
@@ -603,11 +671,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         for (const row of order.lines) {
           if (row.productId !== line.productId) continue;
           if (scheduleOpenOnly && demandOf(row) <= 0) continue;
-          // 未排过的行按整行需求备配件；已部分备齐的行按还要排的箱数
-          const boxes =
-            scheduleOpenOnly && (row.qtyToProduce > 0 || row.qtyFromStock > 0 || row.receivedForOrder > 0 || row.reservedRemaining > 0 || row.orderPool > 0)
-              ? demandOf(row)
-              : row.boxCount;
+          // 已填实产按实产；否则按短差（成品可占用不计）
+          const boxes = linePartsNeedBoxes(row, state.stocks, plan[row.id]?.produce || 0);
           const pieces = boxes * row.packQty;
           for (const link of product.bom || []) {
             const qty = pieces * Math.max(0, link.qty);
@@ -979,10 +1044,12 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                     : !canShowPack
                       ? scheduleOpenOnly
                         ? `当前：给未齐全产品分配配件${scheduleOpenLabels.length ? `（${scheduleOpenLabels.join("、")}）` : ""}。`
-                        : "当前：按产品分配配件；齐套后才能安排包装。"
-                      : scheduleOpenOnly
-                        ? `当前：确认未齐全产品的包装箱数并安排包装${scheduleOpenLabels.length ? `（${scheduleOpenLabels.join("、")}）` : ""}。`
-                        : "当前：核对包装箱数，确认后安排包装入库。"}
+                        : "当前：要生产包装的款须先分配配件；有成品库存的可直接占用，不必等配件。"
+                      : someLineOccupiable && !needsProduce
+                        ? "当前：成品库存够，可直接占用安排发货，无需分配配件。"
+                        : scheduleOpenOnly
+                          ? `当前：确认未齐全产品的包装箱数并安排包装${scheduleOpenLabels.length ? `（${scheduleOpenLabels.join("、")}）` : ""}。`
+                          : "当前：有库存先占用；短差要包装；实产可高于短差，多出进库存。"}
               </div>
               {canShowPack ? (
                 <>
@@ -1011,42 +1078,72 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                           const demand = demandOf(line);
                           const shortfall = demand - item.from;
                           const excess = Math.max(0, item.produce - shortfall);
+                          const partShorts = scheduleHints.linePartShorts[line.id] || [];
+                          const produceWarn = partShorts.length > 0;
                           return (
-                            <tr key={line.id}>
-                              <td>
-                                {line.sku} {line.color}
-                              </td>
-                              <td className="num">{demand}</td>
-                              <td className="num">{stock.onHand}</td>
-                              <td className="num">{stock.reserved}</td>
-                              <td className="num">{avail}</td>
-                              <td className="num">
-                                <input
-                                  style={{ width: 72, marginLeft: "auto" }}
-                                  type="number"
-                                  min={0}
-                                  value={item.from}
-                                  disabled={demand <= 0}
-                                  data-testid={`reserve-${line.id}`}
-                                  onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, from: Number(event.target.value) } })}
-                                />
-                              </td>
-                              <td className="num">{shortfall}</td>
-                              <td className="num">{Math.max(0, shortfall)}</td>
-                              <td className="num">
-                                <input
-                                  style={{ width: 72, marginLeft: "auto" }}
-                                  type="number"
-                                  min={0}
-                                  value={item.produce}
-                                  disabled={demand <= 0}
-                                  data-testid={`produce-${line.id}`}
-                                  onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, produce: Number(event.target.value) } })}
-                                />
-                              </td>
-                              <td className="num">{Math.max(0, item.produce - excess)}</td>
-                              <td className="num">{excess}</td>
-                            </tr>
+                            <Fragment key={line.id}>
+                              <tr className={produceWarn ? "row-part-short" : undefined}>
+                                <td>
+                                  {line.sku} {line.color}
+                                </td>
+                                <td className="num">{demand}</td>
+                                <td className="num">{stock.onHand}</td>
+                                <td className="num">{stock.reserved}</td>
+                                <td className="num">{avail}</td>
+                                <td className="num">
+                                  <input
+                                    style={{ width: 72, marginLeft: "auto" }}
+                                    type="number"
+                                    min={0}
+                                    value={item.from}
+                                    disabled={demand <= 0}
+                                    data-testid={`reserve-${line.id}`}
+                                    onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, from: Number(event.target.value) } })}
+                                  />
+                                </td>
+                                <td className="num">{shortfall}</td>
+                                <td className="num">{Math.max(0, shortfall)}</td>
+                                <td className="num">
+                                  <input
+                                    className={produceWarn ? "input-warn" : undefined}
+                                    style={{ width: 72, marginLeft: "auto" }}
+                                    type="number"
+                                    min={0}
+                                    value={item.produce}
+                                    disabled={demand <= 0}
+                                    title={
+                                      produceWarn
+                                        ? `实产配件不够：${partShorts.map((p) => `${p.name}还缺${p.short}${p.unit}`).join("，")}`
+                                        : undefined
+                                    }
+                                    data-testid={`produce-${line.id}`}
+                                    onChange={(event) => setPlan({ ...plan, [line.id]: { ...item, produce: Number(event.target.value) } })}
+                                  />
+                                </td>
+                                <td className="num">{Math.max(0, item.produce - excess)}</td>
+                                <td className="num">{excess}</td>
+                              </tr>
+                              {produceWarn ? (
+                                <tr className="row-part-short-tip">
+                                  <td colSpan={11}>
+                                    <div className="produce-part-short">
+                                      <b>本单包装箱数 {item.produce}：配件不足</b>
+                                      {partShorts.map((part) => (
+                                        <span key={part.partId}>
+                                          {part.name} 还缺 {part.short}
+                                          {part.unit}
+                                          <em>
+                                            （需再扣 {part.gap}
+                                            {part.unit}，可用 {part.avail}
+                                            {part.unit}）
+                                          </em>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </Fragment>
                           );
                         })}
                       </tbody>
@@ -1065,10 +1162,27 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                         </div>
                       );
                     })}
-                    <div>交付上限仍是订单需求。多包装进库存的部分不计入本单可送数量。继续包装只处理上表未齐全产品。</div>
-                    {problems.map((item) => (
+                    <div>可以多包装：多出的箱入库进公共库存；本单可送货仍按订单需求，不会超送。</div>
+                    {scheduleHints.tips.map((item) => (
                       <div key={item}>{item}</div>
                     ))}
+                    {scheduleHints.partShorts.length > 0 ? (
+                      <div className="produce-part-short-summary">
+                        <b>以下配件不够，请减少实产或先补配件：</b>
+                        {scheduleHints.partShorts.map((part) => (
+                          <div key={part.partId}>
+                            {part.name} 还缺 {part.short}
+                            {part.unit}（可用 {part.avail}
+                            {part.unit}）
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {problems
+                      .filter((item) => !scheduleHints.partShorts.some((part) => item.startsWith(part.name)))
+                      .map((item) => (
+                        <div key={item}>{item}</div>
+                      ))}
                   </div>
                 </>
               ) : null}
@@ -1227,7 +1341,11 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                                       onClick={() =>
                                         act(
                                           "schedule.allocate",
-                                          { orderId: order.id, productId: group.productId },
+                                          {
+                                            orderId: order.id,
+                                            productId: group.productId,
+                                            lines: allocateProduceLines(group.productId),
+                                          },
                                           `已分配 ${group.label}`,
                                         )
                                       }
@@ -1254,7 +1372,19 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 <textarea rows={2} value={scheduleNote} onChange={(event) => setScheduleNote(event.target.value)} />
               </label>
               <div className="action-bar detail-actions" style={{ marginTop: 12 }}>
-                <button className="btn btn-danger" type="button" disabled={busy || order.status !== "pending_schedule"} title={order.status !== "pending_schedule" ? "继续包装中不可驳回整单" : undefined} onClick={() => setDialog("reject")}>
+                <button
+                  className="btn btn-danger"
+                  type="button"
+                  disabled={busy || order.status !== "pending_schedule" || hasIssuedParts}
+                  title={
+                    hasIssuedParts
+                      ? "已分配配件后不能驳回减货，请业务改小箱数"
+                      : order.status !== "pending_schedule"
+                        ? "继续包装中不可驳回整单"
+                        : "未分配时可驳回，由业务改单"
+                  }
+                  onClick={() => setDialog("reject")}
+                >
                   驳回
                 </button>
                 {canDeallocate ? (
@@ -1262,7 +1392,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                     className="btn"
                     type="button"
                     disabled={busy}
-                    title="退回已分配配件，可重新分配"
+                    title="仅用于错配纠错：退回已分配配件后重做。临时减货请业务改箱数，不必点此"
                     onClick={() => act("schedule.deallocate", { orderId: order.id }, "已撤回分配，可重新分配")}
                   >
                     {busy ? "处理中…" : "重新分配"}
@@ -1282,7 +1412,13 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                           ? "还没有单款产品的配件齐全"
                           : "已分配完"
                     }
-                    onClick={() => act("schedule.allocate", { orderId: order.id }, "已分配配件齐全的成品")}
+                    onClick={() =>
+                      act(
+                        "schedule.allocate",
+                        { orderId: order.id, lines: allocateProduceLines() },
+                        "已分配配件齐全的成品",
+                      )
+                    }
                   >
                     {busy ? "处理中…" : partsReady ? "分配配件" : "分配已齐款"}
                   </button>
@@ -1341,86 +1477,6 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           </div>
         ) : null}
 
-        {seesPartQty(role) && (partRows.length > 0 || assignNeeds.length > 0) ? (
-          <div className="card">
-            <div className="card-hd">
-              <span>配件与库存</span>
-              {can(role, ["packaging"]) ? (
-                <span className="links">
-                  {canDeallocate ? (
-                    <button
-                      className="btn btn-sm"
-                      type="button"
-                      disabled={busy}
-                      title="退回已分配配件到库存，可重新分配；若已安排包装会一并作废待确认入库单"
-                      onClick={() => act("schedule.deallocate", { orderId: order.id }, "已撤回分配，可重新分配")}
-                    >
-                      {busy ? "处理中…" : "重新分配"}
-                    </button>
-                  ) : null}
-                  <button
-                    className="btn btn-sm btn-primary"
-                    type="button"
-                    disabled={busy || !canAllocate}
-                    title={
-                      canAllocate
-                        ? `可先分配：${readyProducts.map((item) => item.label).join("、")}`
-                        : assignLeft
-                          ? "还没有单款产品的配件齐全"
-                          : "这张订单的配件已经分配完"
-                    }
-                    onClick={() => act("schedule.allocate", { orderId: order.id }, "已分配配件齐全的成品")}
-                  >
-                    {busy ? "处理中…" : partsReady ? "分配" : "分配已齐款"}
-                  </button>
-                </span>
-              ) : null}
-            </div>
-            <div className="card-bd">
-              <p className="muted" style={{ marginTop: 0 }}>
-                排单区按产品分配：该款配件库存都齐了才能点「分配」。已分配但包装入库未确认时，可点「重新分配」退回后重做。
-              </p>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>配件</th>
-                      <th>用量</th>
-                      <th className="num">订单需要</th>
-                      <th className="num">已分配</th>
-                      <th className="num">可用库存</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {assignNeeds.map((line) => (
-                      <tr key={line.partId}>
-                        <td>
-                          {line.sku} {line.name}
-                          <div className="muted">{line.spec || "—"}</div>
-                        </td>
-                        <td className="muted">{partRows.find((row) => row.partId === line.partId)?.per || "—"}</td>
-                        <td className="num">
-                          {line.qty}
-                          {line.unit}
-                        </td>
-                        <td className="num">
-                          {line.issued}
-                          {line.unit}
-                          {line.left <= 0 ? <div className="ready-mark">齐</div> : null}
-                        </td>
-                        <td className={line.left > line.avail ? "num low" : "num"}>
-                          {line.avail}
-                          {line.unit}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
         {canShip && !openRequest && !sales && can(role, ["warehouse"]) ? (
           <div className="card" data-ship>
             <div className="card-hd">出库送货</div>
@@ -1432,7 +1488,9 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           <div className="card" data-ship>
             <div className="card-hd">申请发货</div>
             <div className="card-bd">
-              <div className="hint">可送数量 = 剩余占用 + 本单可出货池，并且不能超过还没送完的需求。提交后等仓库确认，确认前不扣库存。</div>
+              <div className="hint">
+                可送数量 = 剩余占用 + 本单可出货池，且不超过还没送完的需求。仓库按本单申请数量确认出库。客户少要货时改小箱数或少填申请即可，不必改入库。
+              </div>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -1692,9 +1750,9 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 
         <div className="mz-dock">
           {sales ? (
-            <Link className="btn" href="/orders/new">
+            <button className="btn" type="button" onClick={() => openTab("/orders/new")}>
               新建销售单
-            </Link>
+            </button>
           ) : null}
           <button className="btn" type="button" onClick={() => setTool("share")}>
             分享订单

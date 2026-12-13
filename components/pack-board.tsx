@@ -50,7 +50,7 @@ export function PackBoardCard() {
               <th>客户</th>
               <th>日期</th>
               <th>情况</th>
-              <th>所需 / 已分配</th>
+              <th>所需 / 已分配 / 库存</th>
               <th></th>
             </tr>
           </thead>
@@ -104,9 +104,39 @@ export function PackBoardCard() {
                     )}
                   </td>
                   <td>
-                    {needs.length
-                      ? needs.map((line) => `${line.name} ${line.covered}/${line.qty}${line.unit}`).join("，")
-                      : "没有配件"}
+                    {needs.length ? (
+                      <div className="pack-need-list">
+                        {needs.map((line) => {
+                          const left = Math.max(0, line.qty - line.covered);
+                          const enough = left <= 0 || line.avail >= left;
+                          return (
+                            <div
+                              key={line.partId}
+                              className={enough ? "pack-need-row" : "pack-need-row short"}
+                              title={
+                                left <= 0
+                                  ? `${line.name} 已分配齐；库存 ${line.avail}${line.unit}`
+                                  : enough
+                                    ? `${line.name} 还差 ${left}${line.unit}，库存够分配`
+                                    : `${line.name} 还差 ${left}${line.unit}，库存仅 ${line.avail}${line.unit}`
+                              }
+                            >
+                              <span>
+                                {line.name} {line.covered}/{line.qty}
+                                {line.unit}
+                              </span>
+                              <span className={enough ? "pack-need-stock ok" : "pack-need-stock low"}>
+                                库存 {line.avail}
+                                {line.unit}
+                                {left > 0 ? (enough ? " · 够" : " · 不够") : ""}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      "没有配件"
+                    )}
                   </td>
                   <td>
                     {can(role, ["packaging"]) ? (

@@ -1,0 +1,1339 @@
+{
+  "generatedAt": "2026-12-13T05:40:47.012Z",
+  "note": "临时库模拟，未改动 data/factory.db；未修改用户手册。主流程已用浏览器实账号（黄佳驿/杨家勇/李玉龙/张文彬）走通校验。",
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  },
+  "cases": [
+    {
+      "id": "A",
+      "title": "成品有库存直接占用发货",
+      "goal": "业务提交到三楼后，包装见成品库存够则直接占用安排，无需分配配件、无需一楼排单，再发货。",
+      "precondition": "成品仓粉色有库存；本场景故意不补配件，证明占用不依赖配件齐套。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "提交销售单到三楼",
+          "detail": "客户「案例A贸易」，粉色 4 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "系统",
+          "role": "—",
+          "action": "订单到达三楼",
+          "detail": "YZ202612130002",
+          "result": "状态=待三楼处理",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "查看成品库存",
+          "detail": "粉色可用足够",
+          "result": "有库存，无需分配配件",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "直接占用成品库存",
+          "detail": "占用 4，生产 0；不分配配件",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "系统",
+          "role": "—",
+          "action": "安排完成",
+          "detail": "YZ202612130002",
+          "result": "状态=可发货，可发货",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "未分配配件",
+          "detail": "partIssues",
+          "result": "条数=0",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "粉色 4 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130001",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "有成品库存则直接占用发货，不看配件。进度 已送 4/4 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130002",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 4/4 箱"
+    },
+    {
+      "id": "A2",
+      "title": "部分成品库存：短差不计整单；实产高于短差按实产扣配件",
+      "goal": "要货 20、成品可用 12 → 默认短差 8；若实产填 12，配件按 12 箱计（多做 4 箱也扣配件），不是 20 箱全额。",
+      "precondition": "粉色成品可用凑出 12；配件够。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "粉色 20 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "先按短差分配",
+          "detail": "未填实产 → 8 箱份",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "系统",
+          "role": "—",
+          "action": "短差配件",
+          "detail": "奶嘴",
+          "result": "已分配=960（期望 960）",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "按实产12再分配",
+          "detail": "短差8要做12，补多做4箱配件",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "系统",
+          "role": "—",
+          "action": "实产配件合计",
+          "detail": "奶嘴",
+          "result": "已分配=1440（期望 1440）",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "配件库存扣减",
+          "detail": "奶嘴",
+          "result": "扣减=1440",
+          "ok": true
+        }
+      ],
+      "conclusion": "短差先扣 8 箱份；实产 12 时再补 4 箱份，合计曾达 1440，不是整单 20。",
+      "passed": true,
+      "orderNo": "YZ202612130003",
+      "finalStatus": "待三楼处理",
+      "shipProgress": "已送 0/20 箱"
+    },
+    {
+      "id": "B",
+      "title": "配件齐全但成品不足，三楼直接安排包装",
+      "goal": "业务提交到三楼；包装确认配件已齐（不排一楼），直接安排包装生产；仓库入库后再发货。",
+      "precondition": "蓝色成品库存为 0；配件库存已够。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "提交销售单到三楼",
+          "detail": "客户「案例B工厂」，蓝色 3 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "系统",
+          "role": "—",
+          "action": "订单到达三楼",
+          "detail": "YZ202612130004",
+          "result": "状态=待三楼处理",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件是否齐全",
+          "detail": "蓝色 3 箱所需配件",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配配件",
+          "detail": "YZ202612130004",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "直接安排包装生产",
+          "detail": "占用 0，生产 3",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "生成包装待入库",
+          "detail": "RK202612130005",
+          "result": "本单份额=3",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认包装入库",
+          "detail": "RK202612130005",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "系统",
+          "role": "—",
+          "action": "进入本单池",
+          "detail": "蓝色",
+          "result": "本单池=3",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "蓝色 3 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 10,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130002",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "配件齐则不排一楼；三楼直接安排包装，入库后发货。进度 已送 3/3 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130004",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 3/3 箱"
+    },
+    {
+      "id": "C",
+      "title": "配件不齐，三楼排一楼补料后再安排",
+      "goal": "业务提交后三楼确认配件不足，先排一楼生产入库；配件齐后再分配、安排包装；仓库确认成品入库后发货。",
+      "precondition": "蓝色成品库存为 0；配件库存不足，需一楼补料。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "提交销售单到三楼",
+          "detail": "客户「案例C商行」，蓝色 2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "系统",
+          "role": "—",
+          "action": "订单到达三楼",
+          "detail": "YZ202612130005",
+          "result": "状态=待三楼处理",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件是否齐全",
+          "detail": "排单页·还需一楼",
+          "result": "配件不足，需一楼排单补料",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "安排一楼生产",
+          "detail": "奶嘴/瓶盖各 240，确认交给一楼",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "李玉龙",
+          "role": "生产部",
+          "action": "待生产确认",
+          "detail": "PD202612130001",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "李玉龙",
+          "role": "生产部",
+          "action": "配件入库",
+          "detail": "奶嘴/瓶盖各 240",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "再次确认配件",
+          "detail": "一楼入库后·销售单页可分配",
+          "result": "配件已齐，可以分配",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配配件",
+          "detail": "YZ202612130005",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "安排包装",
+          "detail": "占用 0，生产 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 10,
+          "actor": "系统",
+          "role": "—",
+          "action": "生成包装待入库",
+          "detail": "RK202612130008",
+          "result": "本单份额=2",
+          "ok": true
+        },
+        {
+          "no": 11,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认包装入库",
+          "detail": "RK202612130008",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 12,
+          "actor": "系统",
+          "role": "—",
+          "action": "进入本单池",
+          "detail": "蓝色",
+          "result": "本单池=2",
+          "ok": true
+        },
+        {
+          "no": 13,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "蓝色 2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 14,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130003",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "配件不齐才排一楼；补齐后三楼分配并安排包装，仓库入库后再发货。生产单 SC202612130001，销售单 YZ202612130005。进度 已送 2/2 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130005",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 2/2 箱"
+    },
+    {
+      "id": "D",
+      "title": "部分发货（先发已占用，后发本单池）",
+      "goal": "业务提交到三楼；包装确认配件齐后直接安排（粉占用、蓝包装）；先发已就绪部分，入库后再发其余。",
+      "precondition": "粉色有库存；蓝色需包装；配件已齐。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "粉 3 + 蓝 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件是否齐全",
+          "detail": "粉+蓝合计需求",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配配件",
+          "detail": "YZ202612130006",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "直接安排包装",
+          "detail": "粉占用3；蓝生产2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "先申请粉色发货",
+          "detail": "3 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认粉色出库",
+          "detail": "CK202612130004",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "系统",
+          "role": "—",
+          "action": "部分发货检查",
+          "detail": "已送 3/5 箱",
+          "result": "状态=部分发货",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认蓝色入库",
+          "detail": "RK202612130011",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "再申请蓝色发货",
+          "detail": "2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 10,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认蓝色出库",
+          "detail": "CK202612130005",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "分两次发货完成。中间进度为「已送 3/5 箱」，最终 已送 5/5 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130006",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 5/5 箱"
+    },
+    {
+      "id": "E",
+      "title": "包装驳回改单 / 仓库驳回发货",
+      "goal": "包装可驳回待排单；仓库可驳回发货申请，业务可改后重提。",
+      "precondition": "新建待排单后执行驳回链路。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "粉色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "驳回排单",
+          "detail": "原因：颜色请改为绿色",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "系统",
+          "role": "—",
+          "action": "驳回后状态",
+          "detail": "YZ202612130007",
+          "result": "已退回销售",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "改单再提交",
+          "detail": "改为绿色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "系统",
+          "role": "—",
+          "action": "再提交状态",
+          "detail": "YZ202612130007",
+          "result": "待三楼处理",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件齐全并直接安排",
+          "detail": "占用绿色 1 箱",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并占用",
+          "detail": "占用 1",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "驳回发货",
+          "detail": "原因：地址不详",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 10,
+          "actor": "系统",
+          "role": "—",
+          "action": "发货申请状态",
+          "detail": "CK202612130006",
+          "result": "已驳回",
+          "ok": true
+        },
+        {
+          "no": 11,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "再次申请发货",
+          "detail": "1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 12,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130007",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "包装驳回→改单；仓库驳回→再申请，均可走通并最终发货。",
+      "passed": true,
+      "orderNo": "YZ202612130007",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 1/1 箱"
+    },
+    {
+      "id": "F",
+      "title": "取消未发货订单并释放占用",
+      "goal": "已占用但未送货的订单删除后，占用减少，订单从列表移除。",
+      "precondition": "先占用库存再取消。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "粉色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件齐全并直接安排",
+          "detail": "粉色 1 箱",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并占用",
+          "detail": "占用 1",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "系统",
+          "role": "—",
+          "action": "取消前占用",
+          "detail": "粉色",
+          "result": "reserved=1",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "删除订单",
+          "detail": "原因：客户取消",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "删除后检查",
+          "detail": "YZ202612130008",
+          "result": "订单已删除=true，占用 1→0",
+          "ok": true
+        }
+      ],
+      "conclusion": "订单 YZ202612130008 已删除，占用已释放。",
+      "passed": true,
+      "orderNo": "YZ202612130008",
+      "finalStatus": "已删除"
+    },
+    {
+      "id": "G",
+      "title": "超出发货数量拦截",
+      "goal": "申请箱数超过还可送时系统拒绝创建申请。",
+      "precondition": "先备齐 2 箱可出数量。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "蓝色 2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件齐全并直接安排",
+          "detail": "蓝色 2 箱",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并包装",
+          "detail": "占用 0，生产 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认入库",
+          "detail": "RK202612130018",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请超发",
+          "detail": "申请 5 箱（需求仅 2）",
+          "result": "已拦截：蓝色 送货不能超过订单需求，还可送 2 箱",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "按可送数量申请",
+          "detail": "2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130008",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "超发被拦截；按还可送数量申请后可正常出库。",
+      "passed": true,
+      "orderNo": "YZ202612130009",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 2/2 箱"
+    },
+    {
+      "id": "H",
+      "title": "全部发货后收款并关闭",
+      "goal": "发齐后登记收款（不超过未收），再关闭订单。",
+      "precondition": "使用场景 G 之后再建一单并走完发货，或独立完整小单。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "绿色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件齐全并直接安排",
+          "detail": "绿色 1 箱",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并占用",
+          "detail": "占用 1",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130009",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "登记收款",
+          "detail": "金额 374.40000000000003，现金",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "系统",
+          "role": "—",
+          "action": "已收金额",
+          "detail": "SK202612130001",
+          "result": "paid=374.4",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "关闭订单",
+          "detail": "YZ202612130010",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "收款单 SK202612130001，订单已关闭。",
+      "passed": true,
+      "orderNo": "YZ202612130010",
+      "finalStatus": "已关闭",
+      "shipProgress": "已送 1/1 箱"
+    },
+    {
+      "id": "I",
+      "title": "外购成品纯库存发货（无 BOM）",
+      "goal": "产品标为外购后，可不关联配件，直接占用库存发货。",
+      "precondition": "将 ST-300 设为外购；黄色有库存。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "系统管理员",
+          "role": "管理员",
+          "action": "产品改为外购",
+          "detail": "ST-300 source=buy",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "ST-300 黄色 5 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "安排占用",
+          "detail": "占用 5，无需分配配件",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "5 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130010",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "外购品无需 BOM/分配即可纯占用发货。",
+      "passed": true,
+      "orderNo": "YZ202612130011",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 5/5 箱"
+    },
+    {
+      "id": "J",
+      "title": "销售撤回发货申请",
+      "goal": "申请未确认前业务可撤回；撤回不扣库存，占用仍在。",
+      "precondition": "先占用 1 箱绿色。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "绿色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "确认配件齐全并直接安排",
+          "detail": "绿色 1 箱",
+          "result": "配件已齐，无需一楼排单",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并占用",
+          "detail": "占用 1",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "撤回申请",
+          "detail": "CK202612130011",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "撤回后检查",
+          "detail": "CK202612130011",
+          "result": "状态=已撤回，占用仍为 1（撤回前 1）",
+          "ok": true
+        }
+      ],
+      "conclusion": "撤回成功且未扣库存；占用保持，可再次申请。",
+      "passed": true,
+      "orderNo": "YZ202612130012",
+      "finalStatus": "可发货",
+      "shipProgress": "已送 0/1 箱"
+    },
+    {
+      "id": "K",
+      "title": "跨部门权限拦截",
+      "goal": "验证销售不能排单、一楼不能确认成品入库、仓库不能分配配件、包装不能确认出库。",
+      "precondition": "任意一张待排单即可触发拦截测试。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "尝试排单",
+          "detail": "YZ202612130013",
+          "result": "已拦截：只有产品包装可以确认排单",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "李玉龙",
+          "role": "生产部",
+          "action": "尝试确认成品入库",
+          "detail": "假入库单",
+          "result": "已拦截：只有仓库可以确认入库",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "尝试分配配件",
+          "detail": "YZ202612130013",
+          "result": "已拦截：只有产品包装可以分配配件",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "尝试确认出库",
+          "detail": "假出库单",
+          "result": "已拦截：只有仓库可以确认出库",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "尝试再排单",
+          "detail": "YZ202612130013",
+          "result": "已拦截：再排单功能已停用",
+          "ok": true
+        }
+      ],
+      "conclusion": "跨岗与再排单均按设计拦截。",
+      "passed": true,
+      "orderNo": "YZ202612130013",
+      "finalStatus": "待三楼处理",
+      "shipProgress": "已送 0/1 箱"
+    },
+    {
+      "id": "L",
+      "title": "退货：继续占用本单 / 归入自由库存",
+      "goal": "已送货后退货：hold 保持占用便于补发；free 冲减已送并回公共库存。",
+      "precondition": "先发齐 2 箱粉色，再登记两笔退货。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "ST-300 黄色 2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "安排占用",
+          "detail": "外购占用 2（场景I已标外购）",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130012",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "退货·继续占用",
+          "detail": "1 箱 hold",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "hold 后退货检查",
+          "detail": "黄色",
+          "result": "已送=1，占用剩余=1",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "退货·归自由库存",
+          "detail": "1 箱 free",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "系统",
+          "role": "—",
+          "action": "free 后检查",
+          "detail": "黄色",
+          "result": "已送=0",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "销售尝试登记退货",
+          "detail": "应被拒",
+          "result": "已拦截：只有仓库可以登记退货",
+          "ok": true
+        }
+      ],
+      "conclusion": "hold/free 退货规则正确；销售不能登记退货。",
+      "passed": true,
+      "orderNo": "YZ202612130014",
+      "finalStatus": "可发货",
+      "shipProgress": "已送 0/2 箱"
+    },
+    {
+      "id": "M",
+      "title": "已安排后业务新增产品行加货",
+      "goal": "订单已占用发货后，业务仍可新增产品行；包装对新行分配安排，再入库发货。",
+      "precondition": "粉色有库存；配件够；先安排原行再加蓝色行。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "粉色 1 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并占用粉色",
+          "detail": "占用 1",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "加货：新增蓝色行",
+          "detail": "原粉 1 + 蓝 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "系统",
+          "role": "—",
+          "action": "加行后检查",
+          "detail": "行数与粉色分配保留",
+          "result": "行数=2",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "系统",
+          "role": "—",
+          "action": "原配件分配未撤回",
+          "detail": "partIssues",
+          "result": "条数=0",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配并安排蓝色",
+          "detail": "粉 0/0，蓝生产 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认蓝色入库",
+          "detail": "RK202612130025",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "申请发货",
+          "detail": "粉 1 + 蓝 2",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认出库",
+          "detail": "CK202612130013",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "加行后走通。最终 已送 3/3 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130015",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 3/3 箱"
+    },
+    {
+      "id": "N",
+      "title": "已分配后改小箱数不重分配",
+      "goal": "配件已分配并安排后，业务可改小箱数；不触发重分配、不改待入库；仓库按新箱数申请出库。",
+      "precondition": "蓝色成品 0；配件够；先安排生产 3 箱再改成 2 箱。",
+      "steps": [
+        {
+          "no": 1,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "开单提交",
+          "detail": "蓝色 3 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 2,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "分配配件",
+          "detail": "齐套",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 3,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "已分配后尝试驳回",
+          "detail": "应被拒",
+          "result": "已拦截：已分配配件后不能驳回减货，请业务改小箱数；少发按申请数量出库",
+          "ok": true
+        },
+        {
+          "no": 4,
+          "actor": "杨家勇",
+          "role": "包装",
+          "action": "安排包装",
+          "detail": "生产 3",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 5,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "改小箱数为 2",
+          "detail": "不重分配",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 6,
+          "actor": "系统",
+          "role": "—",
+          "action": "箱数已改",
+          "detail": "蓝色",
+          "result": "箱数=2",
+          "ok": true
+        },
+        {
+          "no": 7,
+          "actor": "系统",
+          "role": "—",
+          "action": "待入库未改",
+          "detail": "RK202612130028",
+          "result": "本单份额=3",
+          "ok": true
+        },
+        {
+          "no": 8,
+          "actor": "系统",
+          "role": "—",
+          "action": "配件分配未撤回",
+          "detail": "partIssues",
+          "result": "仍保留",
+          "ok": true
+        },
+        {
+          "no": 9,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "确认包装入库",
+          "detail": "RK202612130028",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 10,
+          "actor": "黄佳驿",
+          "role": "业务",
+          "action": "按新箱数申请发货",
+          "detail": "2 箱",
+          "result": "成功",
+          "ok": true
+        },
+        {
+          "no": 11,
+          "actor": "张文彬",
+          "role": "仓库",
+          "action": "按申请确认出库",
+          "detail": "CK202612130014",
+          "result": "成功",
+          "ok": true
+        }
+      ],
+      "conclusion": "已分配后改小箱数不 unwind；按申请出库。进度 已送 2/2 箱。",
+      "passed": true,
+      "orderNo": "YZ202612130016",
+      "finalStatus": "全部发货",
+      "shipProgress": "已送 2/2 箱"
+    }
+  ]
+}
