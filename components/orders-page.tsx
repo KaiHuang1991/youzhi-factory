@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   can,
   deliveredAmount,
@@ -26,6 +26,8 @@ import {
 } from "@/lib/format";
 import { dateHit, filtering, queryOf, salesOrderMatch, textHit, unique } from "@/lib/list-filter";
 import { orderReadyToPack } from "@/lib/part-demand";
+import { resolveOrderScenario } from "@/lib/flow-scenarios";
+import { orderProgressHint } from "@/lib/order-progress";
 import { rowClick } from "@/lib/row-click";
 import { FilterPanel, salesFilterFields } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -39,36 +41,49 @@ function packReady(order: SalesOrder, state: PublicState) {
 }
 
 function statusCell(order: SalesOrder, state: PublicState) {
-  if (orderHasPendingShip(order.id, state.outbounds)) return <span className="mz-mid">等待仓库发货</span>;
-  if (packReady(order, state)) return <span className="ready-mark">可包装</span>;
-  if (order.status === "pending_schedule") return <span className="mz-bad">待排单</span>;
-  if (order.status === "schedule_rejected") return <span className="mz-bad">已退回销售</span>;
-  if (order.status === "draft") return <span className="muted">草稿</span>;
-  const ready = orderReadyLabel(order, state.outbounds);
-  if (ready === "全部备齐") return <span className="ready-mark">全部备齐</span>;
-  if (ready === "待入库") return <span className="mz-bad">待入库</span>;
-  if (ready === "部分可出") return <span className="mz-mid">部分可出</span>;
-  if (ready === "未备齐") return <span className="mz-bad">未备齐</span>;
-  if (order.status === "in_production") return <span className="mz-mid">包装中/待入库</span>;
-  if (order.status === "production_done") return <span className="ready-mark">已包装入库</span>;
-  if (order.status === "partial_delivered") {
-    return (
-      <span className="mz-mid">
-        部分发货
-        <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
-      </span>
-    );
+  const hint = orderProgressHint(order, state);
+  const scenario = resolveOrderScenario(order, state, state.me.activeRole);
+  let main: ReactNode;
+  if (orderHasPendingShip(order.id, state.outbounds)) main = <span className="mz-mid">等待仓库发货</span>;
+  else if (packReady(order, state)) main = <span className="ready-mark">可包装</span>;
+  else if (order.status === "pending_schedule") main = <span className="mz-bad">{ORDER_STATUS_LABEL.pending_schedule}</span>;
+  else if (order.status === "schedule_rejected") main = <span className="mz-bad">{ORDER_STATUS_LABEL.schedule_rejected}</span>;
+  else if (order.status === "draft") main = <span className="muted">{ORDER_STATUS_LABEL.draft}</span>;
+  else {
+    const ready = orderReadyLabel(order, state.outbounds);
+    if (ready === "全部备齐") main = <span className="ready-mark">全部备齐</span>;
+    else if (ready === "待入库") main = <span className="mz-bad">待入库</span>;
+    else if (ready === "部分可出") main = <span className="mz-mid">部分可出</span>;
+    else if (ready === "未备齐") main = <span className="mz-bad">未备齐</span>;
+    else if (order.status === "in_production") main = <span className="mz-mid">{ORDER_STATUS_LABEL.in_production}</span>;
+    else if (order.status === "production_done") main = <span className="ready-mark">{ORDER_STATUS_LABEL.production_done}</span>;
+    else if (order.status === "partial_delivered") {
+      main = (
+        <span className="mz-mid">
+          {ORDER_STATUS_LABEL.partial_delivered}
+          <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
+        </span>
+      );
+    } else if (order.status === "ready_to_deliver") main = <span className="ready-mark">{ORDER_STATUS_LABEL.ready_to_deliver}</span>;
+    else if (order.status === "fully_delivered") {
+      main = (
+        <span className="ready-mark">
+          {ORDER_STATUS_LABEL.fully_delivered}
+          <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
+        </span>
+      );
+    } else main = <span>{hint.statusLabel}</span>;
   }
-  if (order.status === "ready_to_deliver") return <span className="ready-mark">可发货</span>;
-  if (order.status === "fully_delivered") {
-    return (
-      <span className="ready-mark">
-        全部发货
-        <div style={{ fontWeight: 500, fontSize: 12 }}>{shipProgressText(order)}</div>
-      </span>
-    );
-  }
-  return <span>{ORDER_STATUS_LABEL[order.status] || order.status}</span>;
+  const nextText = scenario.primary?.label || hint.next;
+  if (!nextText || nextText === "—") return main;
+  return (
+    <span>
+      {main}
+      <div className="muted" style={{ fontWeight: 500, fontSize: 12, marginTop: 2 }}>
+        {scenario.short} · {nextText}
+      </div>
+    </span>
+  );
 }
 
 function OrderTable({

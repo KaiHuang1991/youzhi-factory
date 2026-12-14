@@ -5,8 +5,8 @@ import type { InboundTicket, Part, PartSchedule, Product, SalesOrder, StockRow, 
 export type ScheduleStage = "pending" | "released" | "await_inbound" | "partial" | "done";
 
 export const SCHEDULE_STAGE_LABEL: Record<ScheduleStage, string> = {
-  pending: "待排单",
-  released: "已排单",
+  pending: "未交一楼",
+  released: "已交一楼",
   await_inbound: "待配件入库",
   partial: "部分完成",
   done: "已完成",

@@ -22,8 +22,8 @@ import { useStore } from "./shell";
 import { PageHeader } from "./ui";
 
 const STAGE_OPTIONS: { value: ScheduleStage; label: string }[] = [
-  { value: "pending", label: "待排单" },
-  { value: "released", label: "已排单" },
+  { value: "pending", label: "未交一楼" },
+  { value: "released", label: "已交一楼" },
   { value: "await_inbound", label: "待配件入库" },
   { value: "partial", label: "部分完成" },
   { value: "done", label: "已完成" },
@@ -117,17 +117,20 @@ export function SchedulePage() {
   return (
     <div>
       <PageHeader
-        title="排单"
-        desc="① 先关联未配配件的成品；② 还需一楼生产的配件；分配与可包装在「销售单」页。下方是一楼配件进度。"
+        title="配件生产"
+        desc="本页只补配件，不会改销售单状态；齐了请回销售单点安排包装。① 先关联未配配件的成品；② 还需一楼生产的配件；③ 一楼进度。"
         extra={
           <span className="links">
             <Link className="btn" href="/orders">
-              销售单·可包装
+              销售单·安排包装
             </Link>
-            {can(role, ["packaging"]) ? <Link className="btn" href="/schedule/new">备货排单</Link> : null}
+            {can(role, ["packaging"]) ? <Link className="btn" href="/schedule/new">备货配件生产</Link> : null}
           </span>
         }
       />
+      <div className="hint" style={{ marginTop: 0 }}>
+        记住：配件生产（PD 单）≠ 销售单安排。交一楼后销售单仍是「待三楼处理」，必须回到销售单完成占用/包装，状态才会往下走。
+      </div>
       <div className="card">
         <div className="card-hd">
           <span>① 含未关联配件产品的订单</span>
@@ -163,7 +166,7 @@ export function SchedulePage() {
               {missingBomOrders.length === 0 ? (
                 <tr>
                   <td colSpan={5}>
-                    <div className="empty">待排单自制成品都已关联配件（外购成品无需关联）</div>
+                    <div className="empty">等待安排的自制成品都已关联配件（外购成品无需关联）</div>
                   </td>
                 </tr>
               ) : null}
@@ -330,7 +333,7 @@ export function SchedulePage() {
               {view.total === 0 ? (
                 <tr>
                   <td colSpan={7}>
-                    <div className="empty">{stage ? "没有符合条件的排单" : "还没有交给一楼的配件排单"}</div>
+                    <div className="empty">{stage ? "没有符合条件的配件生产单" : "还没有交给一楼的配件生产单"}</div>
                   </td>
                 </tr>
               ) : null}
@@ -450,7 +453,7 @@ export function ScheduleForm() {
   const [qtyByPart, setQtyByPart] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   if (!state) return null;
-  if (!can(state.me.activeRole, ["packaging"])) return <PageHeader title="排单" desc="只有产品包装可以新建排单。" />;
+  if (!can(state.me.activeRole, ["packaging"])) return <PageHeader title="配件生产" desc="只有产品包装可以新建配件生产单。" />;
 
   const product = state.products.find((item) => item.id === productId);
   const variant = product?.variants.find((item) => item.id === variantId) || product?.variants[0];
@@ -503,14 +506,14 @@ export function ScheduleForm() {
     const done = await act(
       "schedule.save",
       { lines: payload, note: note.trim() ? `${autoNote}；${note.trim()}` : autoNote, release },
-      release ? "已排单，已交给一楼" : "已保存为待排单",
+      release ? "已交给一楼生产" : "已保存（未交一楼）",
     );
     if (done.ok && done.result?.id) router.push(`/schedule/${done.result.id}`);
   }
 
   return (
     <div>
-      <PageHeader title="备货排单" desc="可搜成品货号/名称，也可直接搜配件编码（如 PJ-152）找出关联成品；填箱数后按 BOM 列出配件，再交给一楼。入库后进入配件公共库存。" />
+      <PageHeader title="备货配件生产" desc="可搜成品货号/名称，也可直接搜配件编码（如 PJ-152）找出关联成品；填箱数后按 BOM 列出配件，再交给一楼。入库后进入配件公共库存。不改变销售单状态。" />
       <div className="card">
         <div className="card-hd">选择成品</div>
         <div className="card-bd grid-3">
@@ -551,7 +554,7 @@ export function ScheduleForm() {
           <div className="empty">请先选择成品</div>
         ) : !bom.length ? (
           <div className="empty">
-            这个成品还没有关联配件。请先到侧栏「成品配件」维护关联，再回来备货排单。
+            这个成品还没有关联配件。请先到侧栏「成品配件」维护关联，再回来备货配件生产。
             <div style={{ marginTop: 8 }}>
               <Link className="btn btn-sm" href="/products/bom">
                 去关联配件
@@ -616,10 +619,10 @@ export function ScheduleForm() {
               </label>
               <div className="row-actions" style={{ marginTop: 12 }}>
                 <button className="btn" type="button" disabled={busy || !productId} onClick={() => save(false)}>
-                  保存待排单
+                  保存未交一楼
                 </button>
                 <button className="btn btn-primary" type="button" disabled={busy || !productId} onClick={() => save(true)}>
-                  确认排单
+                  交给一楼
                 </button>
               </div>
             </div>
@@ -638,7 +641,7 @@ function OrderScheduleDetail({ id }: { id: string }) {
   const needs = orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks);
   return (
     <div>
-      <PageHeader title={order.orderNo} desc={`${order.customerName} · 配件在排单页分配，这张销售单不再单独排单。`} extra={<Link className="btn" href="/schedule">返回排单</Link>} />
+      <PageHeader title={order.orderNo} desc={`${order.customerName} · 配件在销售单页分配；本页只看配件生产进度。`} extra={<Link className="btn" href="/schedule">返回配件生产</Link>} />
       <div className="card">
         <div className="table-wrap">
           <table className="sheet">
@@ -752,13 +755,13 @@ export function ScheduleDetail({ id }: { id: string }) {
     <div>
       <PageHeader
         title={ticket.scheduleNo}
-        desc={ticket.note || "配件排单"}
+        desc={ticket.note || "配件生产单"}
         extra={
           <>
             <span className={scheduleStageClass(stage)}>{SCHEDULE_STAGE_LABEL[stage]}</span>
-            {stage === "pending" && can(role, ["packaging"]) ? (
-              <button className="btn btn-primary" type="button" disabled={busy} onClick={() => act("schedule.release", { id: ticket.id }, "已排单，已交给一楼")}>
-                确认排单
+            {stage === "pending" && role && can(role, ["packaging"]) ? (
+              <button className="btn btn-primary" type="button" disabled={busy} onClick={() => act("schedule.release", { id: ticket.id }, "已交给一楼生产")}>
+                交给一楼
               </button>
             ) : null}
             {canMutate && !editing ? (
@@ -775,7 +778,7 @@ export function ScheduleDetail({ id }: { id: string }) {
             ) : null}
             {canMutate ? (
               <button className="btn" type="button" disabled={busy} onClick={removeDoc}>
-                {packCanMutate ? "删除排单" : "删除生产单"}
+                {packCanMutate ? "删除生产单" : "删除一楼生产"}
               </button>
             ) : null}
           </>

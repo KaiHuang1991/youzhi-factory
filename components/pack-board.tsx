@@ -156,8 +156,8 @@ export function PackBoardCard() {
                         ) : null}
                         {!canPackNow && !allocatedDone && readyProducts.length === 0 && !allComplete ? (
                           row.floorGap > 0 ? (
-                            <Link className="btn btn-sm" href="/schedule" title="库存不够，先到排单安排一楼">
-                              去排单
+                            <Link className="btn btn-sm" href="/schedule" title="库存不够，先到配件生产安排一楼">
+                              去配件生产
                             </Link>
                           ) : (
                             <Link className="btn btn-sm" href={`/orders/${order.id}#schedule`} title="进入订单查看缺口">

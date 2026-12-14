@@ -440,7 +440,7 @@ export function OrderForm({
     const filled = lines.filter((line) => line.productId);
     if (filled.length === 0) return notify("请搜索并添加产品");
     if (filled.some((line) => !line.variantId || !Number(line.boxCount))) return notify("请把每一行的颜色和箱数填完整");
-    const done = await act("order.save", { ...payload(), submit }, submit ? "订单已提交，等待包装排单" : "订单已保存");
+    const done = await act("order.save", { ...payload(), submit }, submit ? "订单已提交，等待三楼安排" : "订单已保存");
     if (!done.ok) return;
     const savedId = done.result?.id || id;
     if (!savedId) {
@@ -677,7 +677,7 @@ export function OrderForm({
             </button>
             {editableFlow ? (
               <button className="btn btn-primary" type="button" disabled={busy} onClick={() => save(true)}>
-                提交排单
+                提交给三楼
               </button>
             ) : null}
           </div>

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { boardCounts, boardOrders, rollupQueueParts, waitingPartJobs, type BoardKey } from "@/lib/machine-board";
+import { boardOrders, rollupQueueParts, waitingPartJobs, type BoardKey } from "@/lib/machine-board";
+import { FLOW_MAINLINE, roleScenarioCards } from "@/lib/flow-scenarios";
 import { partReceived } from "@/lib/schedule-doc";
 import { WO_STATUS_LABEL, fmtTime, partAvailOf } from "@/lib/format";
 import { dateHit, filtering, queryOf, textHit } from "@/lib/list-filter";
@@ -91,15 +92,20 @@ function QueuePartsSummary() {
 export function MachineHome() {
   const { state } = useStore();
   if (!state) return null;
-  const counts = boardCounts(state);
+  const cards = roleScenarioCards(state);
   return (
     <div>
-      <PageHeader title={`${state.me.name}，你好`} desc="三楼的排单在待生产。先看配件汇总再确认；确认后到待入库填写数量，全部入库后进入入库完成。" />
-      <div className="stats">
-        {BOARDS.filter((item) => item.key !== "doing").map((item) => (
-          <Link className="stat" href={item.href} key={item.key}>
-            <span>{item.label}</span>
-            <b>{counts[item.key]}</b>
+      <PageHeader title={`${state.me.name}，你好`} desc="你只处理配件生产：接单 → 填入库。不会改销售单状态；包装还要回销售单安排。" />
+      <div className="flow-mainline" aria-label="整单主线">
+        <span className="muted">主线</span>
+        <b>{FLOW_MAINLINE}</b>
+      </div>
+      <div className="todo-cards">
+        {cards.map((card) => (
+          <Link key={`${card.href}-${card.label}`} className={card.alert ? "todo-card alert" : "todo-card"} href={card.href} title={card.hint}>
+            <span>{card.label}</span>
+            <b>{card.count}</b>
+            <em>{card.hint}</em>
           </Link>
         ))}
       </div>
@@ -117,7 +123,7 @@ export function MachineQueue() {
   );
   return (
     <div>
-      <PageHeader title="待生产" desc={`${jobs.length} 张排单等一楼确认。上面先看配件汇总方便排产；确认后生成生产单，并进入待入库。`} />
+      <PageHeader title="待生产" desc={`${jobs.length} 张配件生产单等一楼确认。上面先看配件汇总方便排产；确认后生成生产单，并进入待入库。`} />
       <QueuePartsSummary />
       <FilterPanel
         idPrefix="queue"

@@ -46,6 +46,8 @@ import { collectPartNeeds } from "./part-balance";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { isBuyProduct } from "@/lib/part-demand";
 import { issuedCoveredForProduct, linePartsIssuedForProduce, linePartsNeedBoxes, productsReadyToAllocate } from "@/lib/schedule-doc";
+import { ORDER_LIFECYCLE_STEPS, orderProgressHint } from "@/lib/order-progress";
+import { resolveOrderScenario } from "@/lib/flow-scenarios";
 import { uid } from "@/lib/uid";
 import { PartSearch } from "./part-picker";
 import { OrderForm } from "./order-form";
@@ -100,6 +102,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [returnDisp, setReturnDisp] = useState<Record<string, ReturnDisposition>>({});
   const [returnNote, setReturnNote] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
   const order = state?.orders.find((item) => item.id === id) || null;
   const signature = order ? order.lines.map((line) => `${line.id}:${line.deliveredQty}:${line.orderPool}:${line.reservedRemaining}`).join("|") : "";
   const partIssueKey = order
@@ -539,6 +542,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 
   const pieces = order.lines.reduce((sum, line) => sum + linePieces(line), 0);
   const sales = can(role, ["sales"]);
+  const scenario = resolveOrderScenario(order, state, role);
   const canDelete =
     sales &&
     !["partial_delivered", "fully_delivered", "closed", "cancelled"].includes(order.status) &&
@@ -726,18 +730,116 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
               {!openRequest && !order.awaitingInbound && orderFullyReady(order) ? <span className="ready-mark">全部备齐</span> : null}
               {!openRequest && !order.awaitingInbound && !orderFullyReady(order) && orderShippable(order) > 0 ? <Tag value="partial_delivered" label="部分可出" /> : null}
               {!openRequest && !order.awaitingInbound && orderReadyLabel(order, state.outbounds) === "未备齐" ? <Tag value="await" label="未备齐" /> : null}
-              <button className="btn" type="button" onClick={() => window.print()}>
-                打印送货清单
-              </button>
-              {sales && order.status !== "cancelled" && order.status !== "closed" ? (
-                <button className="btn btn-primary" type="button" onClick={() => setEditing(true)}>
-                  编辑
-                </button>
+              {scenario.primary ? (
+                <Link className="btn btn-primary" href={scenario.primary.href}>
+                  {scenario.primary.label}
+                </Link>
               ) : null}
+              <button className="btn" type="button" onClick={() => setMoreOpen((v) => !v)}>
+                {moreOpen ? "收起" : "更多操作"}
+              </button>
             </div>
           }
         />
-        {order.status === "schedule_rejected" ? <div className="hint">排单被驳回：{order.rejectedReason}。销售改单后可以重新提交。</div> : null}
+        {moreOpen ? (
+          <div className="action-bar" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+            <button className="btn btn-sm" type="button" onClick={() => window.print()}>
+              打印送货清单
+            </button>
+            {sales && order.status !== "cancelled" && order.status !== "closed" ? (
+              <button className="btn btn-sm" type="button" onClick={() => setEditing(true)}>
+                编辑
+              </button>
+            ) : null}
+            {sales ? (
+              <button className="btn btn-sm" type="button" disabled={busy} onClick={copyOrder}>
+                复制新增
+              </button>
+            ) : null}
+            <button className="btn btn-sm" type="button" onClick={exportOrder}>
+              导出
+            </button>
+            {sales && order.status === "fully_delivered" ? (
+              <button className="btn btn-sm" type="button" disabled={busy} onClick={() => act("order.close", { id: order.id }, "订单已关闭")}>
+                关闭订单
+              </button>
+            ) : null}
+            {sales ? (
+              <button className="btn btn-sm btn-danger" type="button" onClick={() => (canDelete ? setDialog("cancel") : notify("已送货或已结束的订单不能删除"))}>
+                删除
+              </button>
+            ) : null}
+            <Link className="btn btn-sm" href="/orders">
+              返回列表
+            </Link>
+          </div>
+        ) : null}
+        {(() => {
+          const progress = orderProgressHint(order, state);
+          return (
+            <>
+              <div className="order-lifecycle" aria-label="订单进度">
+                {ORDER_LIFECYCLE_STEPS.map((step, index) => {
+                  const active = progress.lifecycleIndex === index;
+                  const done = progress.lifecycleIndex > index;
+                  return (
+                    <Fragment key={step.key}>
+                      {index > 0 ? <span className="order-lifecycle-sep" aria-hidden /> : null}
+                      <span className={active ? "order-lifecycle-step on" : done ? "order-lifecycle-step done" : "order-lifecycle-step"}>
+                        <i>{index + 1}</i>
+                        <b>{step.label}</b>
+                        {active && progress.lifecycleNote ? <em>{progress.lifecycleNote}</em> : null}
+                      </span>
+                    </Fragment>
+                  );
+                })}
+              </div>
+              <div className="card scenario-panel">
+                <div className="card-hd">
+                  <span>当前场景 · {scenario.title}</span>
+                  {scenario.primary ? (
+                    <Link className="btn btn-sm btn-primary" href={scenario.primary.href}>
+                      {scenario.primary.label}
+                    </Link>
+                  ) : null}
+                </div>
+                <div className="card-bd">
+                  <p style={{ marginTop: 0 }}>{scenario.summary}</p>
+                  <ol className="scenario-steps">
+                    {scenario.steps.map((step, index) => {
+                      const done = index < scenario.stepIndex;
+                      const on = index === scenario.stepIndex;
+                      return (
+                        <li key={`${step.actor}-${step.action}`} className={on ? "on" : done ? "done" : undefined}>
+                          <span className="muted">{step.actor}</span> {step.action}
+                          {on ? <em>当前</em> : done ? <em className="ok">完成</em> : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {progress.relatedScheduleNos.length ? (
+                    <p className="muted" style={{ marginBottom: 0 }}>
+                      关联配件生产：
+                      <span className="links">
+                        {progress.relatedScheduleNos.slice(0, 3).map((no) => {
+                          const ticket = state.schedules.find((item) => item.scheduleNo === no);
+                          return ticket ? (
+                            <Link key={no} href={`/schedule/${ticket.id}`}>
+                              {no}
+                            </Link>
+                          ) : (
+                            <span key={no}>{no}</span>
+                          );
+                        })}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </>
+          );
+        })()}
+        {order.status === "schedule_rejected" ? <div className="hint">安排被驳回：{order.rejectedReason}。销售改单后可以重新提交。</div> : null}
         {order.shortageNote ? <div className="hint">欠产：{order.shortageNote}。已入库的部分可以先送，未齐的数量不会自动补进库存。</div> : null}
         {scheduleApplied(order.status) ? (
           <div className={openRequest || orderFullyReady(order) || orderDemandLeft(order) <= 0 ? "hint hint-ok" : "hint"}>
@@ -929,7 +1031,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           </div>
         </div>
 
-        <div className="card">
+        <div className="card" id="receipt">
           <div className="card-hd">
             <span>收款信息</span>
             {sales && order.status !== "cancelled" ? (

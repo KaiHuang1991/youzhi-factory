@@ -608,7 +608,7 @@ function submitOrder(db: DB, user: Actor, id: string) {
   order.submittedAt = nowIso();
   order.rejectedReason = "";
   pushEvent(order, user.name, "提交", "提交给产品包装排单");
-  notify(db, ["packaging", "sales"], "待排单", `${order.orderNo} ${order.customerName} 已提交，请产品包装排单。`, `/orders/${order.id}`);
+  notify(db, ["packaging", "sales"], "待三楼处理", `${order.orderNo} ${order.customerName} 已提交，请包装安排。`, `/orders/${order.id}`);
   return order;
 }
 
@@ -1627,7 +1627,7 @@ function openPackInbound(
 function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以确认排单");
   const order = mustOrder(db, String(payload.orderId || ""));
-  if (order.status !== "pending_schedule") throw new BizError("只有待排单的订单可以确认");
+  if (order.status !== "pending_schedule") throw new BizError("只有待三楼处理的订单可以确认安排");
   const inputs = Array.isArray(payload.lines) ? payload.lines : [];
   const planned = new Map<string, number>();
   let anyProduce = false;
@@ -1740,7 +1740,7 @@ function rejectSchedule(db: DB, user: Actor, orderId: string, reason: string) {
   const why = text(reason);
   if (!why) throw new BizError("请填写驳回原因");
   const order = mustOrder(db, orderId);
-  if (order.status !== "pending_schedule") throw new BizError("只有待排单的订单可以驳回");
+  if (order.status !== "pending_schedule") throw new BizError("只有待三楼处理的订单可以驳回");
   // 包装减货/驳回仅未分配配件时可做；已分配后请业务改箱数，勿走驳回
   if ((order.partIssues || []).some((item) => item.qty > 0)) {
     throw new BizError("已分配配件后不能驳回减货，请业务改小箱数；少发按申请数量出库");
@@ -4535,8 +4535,8 @@ export function seed(): DB {
       {
         id: "n_seed",
         roles: ["packaging", "sales"],
-        title: "待排单",
-        body: `${orderNo} 乐嘉 已提交，请产品包装排单。`,
+        title: "待三楼处理",
+        body: `${orderNo} 乐嘉 已提交，请包装安排。`,
         href: "/orders/o_demo",
         createdAt: at,
         readBy: [],
