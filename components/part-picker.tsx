@@ -104,13 +104,18 @@ export function PartSearch({
   const selected = parts.find((item) => item.id === partId);
   const [query, setQuery] = useState(selected ? partLabel(selected) : "");
   const [open, setOpen] = useState(false);
+  const [pendingId, setPendingId] = useState(partId || "");
   useEffect(() => {
     if (!selected) return;
     setQuery(partLabel(selected));
   }, [selected]);
+  useEffect(() => {
+    if (open) setPendingId(partId || "");
+  }, [open, partId]);
   const rootRef = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => families(parts, query).slice(0, 8), [parts, query]);
   const more = useMemo(() => families(parts, query).length > 8, [parts, query]);
+  const pending = parts.find((item) => item.id === pendingId);
 
   useEffect(() => {
     if (!open) return;
@@ -120,6 +125,15 @@ export function PartSearch({
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
+
+  function confirmPick(id: string) {
+    const part = parts.find((item) => item.id === id);
+    if (!part) return;
+    onChange(part.id);
+    setQuery(partLabel(part));
+    setPendingId(part.id);
+    setOpen(false);
+  }
 
   const image = selected ? parts.find((item) => item.name === selected.name && item.image)?.image || selected.image : "";
 
@@ -136,13 +150,12 @@ export function PartSearch({
             const matches = matchingParts(parts, query);
             if (matches.length !== 1) return;
             event.preventDefault();
-            onChange(matches[0].id);
-            setQuery(partLabel(matches[0]));
-            setOpen(false);
+            confirmPick(matches[0].id);
           }}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
+            setPendingId("");
             if (partId) onChange("");
           }}
         />
@@ -152,34 +165,50 @@ export function PartSearch({
         <div className="part-menu">
           {groups.length === 0 ? <div className="muted" style={{ padding: 8 }}>没有匹配的配件</div> : null}
           {groups.map((group) => {
-            const image = group.find((item) => item.image)?.image;
+            const thumb = group.find((item) => item.image)?.image;
             const sample = group[0];
+            const groupPending = group.some((item) => item.id === pendingId);
             return (
               <div className="part-option" key={sample.name}>
-                <div className="part-thumb">{image ? <img src={image} alt="" /> : "无图"}</div>
+                <div className="part-thumb">{thumb ? <img src={thumb} alt="" /> : "无图"}</div>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="name">
-                    {sample.name} <span className="muted">{sample.sku}</span>
-                  </div>
-                  <div className="color-picks">
-                    {group.map((item) => (
+                  <div className="part-option-hd">
+                    <div className="name">
+                      {sample.name} <span className="muted">{sample.sku}</span>
+                    </div>
+                    {groupPending && pending ? (
                       <button
-                        key={item.id}
+                        className="btn btn-sm btn-primary"
                         type="button"
-                        className={item.id === partId ? "on" : ""}
-                        onClick={() => {
-                          onChange(item.id);
-                          setQuery(partLabel(item));
-                          setOpen(false);
-                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => confirmPick(pending.id)}
                       >
-                        <i className="color-dot" style={{ background: COLOR_DOT[item.spec] || "#98a2b3" }} />
-                        {item.spec || "选用"}
-                        <span className="muted" style={{ marginLeft: 4 }}>
-                          {item.sku}
-                        </span>
+                        保存
                       </button>
-                    ))}
+                    ) : null}
+                  </div>
+                  <div className="color-picks color-picks-check">
+                    {group.map((item) => {
+                      const checked = item.id === pendingId;
+                      return (
+                        <label key={item.id} className={checked ? "color-check-pick on" : "color-check-pick"}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              if (checked) {
+                                setPendingId("");
+                                return;
+                              }
+                              setPendingId(item.id);
+                            }}
+                          />
+                          <i className="color-dot" style={{ background: COLOR_DOT[item.spec] || "#98a2b3" }} />
+                          {item.spec || "选用"}
+                          <span className="muted">{item.sku}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

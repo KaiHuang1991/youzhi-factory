@@ -464,7 +464,7 @@ export function OrderForm({
       return;
     }
     if (embedded) return;
-    // 新建/提交后打开该单详情，并关掉「新建销售单」页签（用当前 pathname，避免页签地址对不上删不掉）
+    // 新建/提交后只打开该单详情，关掉「新建销售单」页签；需要再开请点「再来一单」
     replaceTab(`/orders/${savedId}`, id ? pathname : pathname || "/orders/new");
   }
 

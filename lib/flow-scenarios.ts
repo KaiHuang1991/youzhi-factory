@@ -3,12 +3,13 @@ import {
   orderFullyReady,
   orderHasPendingShip,
   orderShippable,
+  productLabel,
+  partAvailOf,
 } from "./format";
-import { orderReadyToPack, partShortages } from "./part-demand";
+import { orderMissingBom, orderReadyToPack, partShortages, unlinkedBomProducts } from "./part-demand";
 import { orderProgressHint } from "./order-progress";
 import { packagingOrdersBadge, partsStillWithFloor } from "./schedule-doc";
 import { waitingPartJobs } from "./machine-board";
-import { partAvailOf } from "./format";
 import type { PublicState, Role, SalesOrder } from "./types";
 
 /** 全角色统一主线（工作台顶部） */
@@ -73,8 +74,8 @@ export const COMMON_SCENARIOS: { id: string; title: string; lines: string[] }[] 
   },
   {
     id: "S4",
-    title: "包装驳回后改单",
-    lines: ["包装驳回并写原因", "业务改单再提交", "包装重新安排"],
+    title: "业务改单后重提",
+    lines: ["业务自行改单或删单重开", "再提交给三楼", "包装重新安排"],
   },
   {
     id: "S5",
@@ -156,11 +157,10 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
       short: "已退回",
       summary: progress.detail,
       steps: [
-        { actor: "包装", action: "驳回并写明原因" },
         { actor: "业务", action: "改单后重新提交" },
         { actor: "包装", action: "重新安排" },
       ],
-      stepIndex: 1,
+      stepIndex: 0,
       primary: primaryFor(
         role === "sales" || role === "admin"
           ? { href: `/orders/${order.id}`, label: "去改单" }
@@ -170,6 +170,30 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
   }
 
   if (order.status === "pending_schedule") {
+    if (orderMissingBom(order, state.products)) {
+      const unlinked = unlinkedBomProducts(order, state.products);
+      const productNames =
+        unlinked.map((item) => productLabel(item.sku, item.name)).filter(Boolean).join("、") || "成品";
+      return {
+        id: "parts_then_pack",
+        title: "先关联产品物料",
+        short: "待关联",
+        summary: "本单有自制成品尚未关联配件。请在下方给成品维护物料，再安排包装；无成品库存时不能当可包装。",
+        steps: [
+          { actor: "包装", action: "在本单关联成品物料" },
+          { actor: "包装", action: "缺料则交一楼生产" },
+          { actor: "包装", action: "回销售单安排包装" },
+          { actor: "业务", action: "申请发货" },
+        ],
+        stepIndex: 0,
+        primary: primaryFor(
+          role === "packaging" || role === "admin"
+            ? { href: `/orders/${order.id}#link-bom`, label: `${productNames} 物料管理` }
+            : { href: `/orders/${order.id}`, label: "查看订单" },
+        ),
+      };
+    }
+
     if (progress.waitingParts || (needsPartsHelp(order, state) && !canPack(order, state))) {
       const waitingFloor = progress.waitingParts;
       return {
@@ -200,11 +224,12 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
       };
     }
 
+    const ready = canPack(order, state);
     return {
       id: "stock_or_pack",
-      title: canPack(order, state) ? "可安排包装" : "待三楼安排",
-      short: canPack(order, state) ? "可包装" : "待安排",
-      summary: canPack(order, state)
+      title: ready ? "可安排包装" : "待三楼安排",
+      short: ready ? "可包装" : "待安排",
+      summary: ready
         ? "配件/库存已够。包装在本单分配（如需）并确认安排；有成品库存可直接占用。"
         : "等待包装在本销售单上安排占用或实产。",
       steps: [
@@ -216,7 +241,9 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
       stepIndex: 0,
       primary: primaryFor(
         role === "packaging" || role === "admin"
-          ? { href: `/orders/${order.id}#schedule`, label: "去安排包装" }
+          ? ready
+            ? { href: `/orders/${order.id}#schedule`, label: "去安排包装" }
+            : { href: `/orders/${order.id}#schedule`, label: "去安排" }
           : { href: `/orders/${order.id}`, label: "查看订单" },
       ),
     };
@@ -263,7 +290,9 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
             : { href: "/warehouse/inbound", label: "去待入库" }
           : shippable && role === "sales"
             ? { href: `/orders/${order.id}#ship`, label: "可先申请发货" }
-            : { href: `/orders/${order.id}`, label: "查看进度" },
+            : role === "packaging"
+              ? { href: "/warehouse/inbound", label: "看出入库跟进" }
+              : null,
       ),
     };
   }
@@ -353,7 +382,10 @@ export function roleScenarioCards(state: PublicState): ScenarioCard[] {
   const role = state.me.activeRole;
   const drafts = state.orders.filter((o) => o.status === "draft" || o.status === "schedule_rejected").length;
   const pendingArrange = state.orders.filter((o) => o.status === "pending_schedule").length;
-  const packReady = packagingOrdersBadge(state);
+  const packWaiting = packagingOrdersBadge(state);
+  const packCanConfirm = state.orders.filter((o) =>
+    orderReadyToPack(o, state.products, state.parts, state.workOrders, state.stocks),
+  ).length;
   const floorNeed = floorNeedCount(state);
   const pendingIn = state.inbounds.filter((t) => t.status === "pending" && (t.source === "pack" || role === "warehouse" || role === "admin")).length;
   const pendingOut = state.outbounds.filter((t) => t.status === "requested").length;
@@ -372,10 +404,10 @@ export function roleScenarioCards(state: PublicState): ScenarioCard[] {
   }
   if (role === "packaging") {
     return [
-      { href: "/orders", label: "待安排包装", hint: "在销售单占用或安排实产", count: Math.max(packReady, pendingArrange), alert: pendingArrange > 0 },
+      { href: "/orders", label: "待安排包装", hint: "在销售单占用或安排实产", count: packWaiting, alert: packWaiting > 0 },
       { href: "/schedule", label: "缺配件去生产", hint: "只补配件，不改销售单状态", count: floorNeed, alert: floorNeed > 0 },
       { href: "/warehouse/inbound", label: "包装入库跟进", hint: "看成品是否已入库", count: pendingIn, alert: pendingIn > 0 },
-      { href: "/orders", label: "可包装", hint: "配件已齐可直接安排", count: packReady, alert: packReady > 0 },
+      { href: "/orders", label: "可包装", hint: "配件已齐可直接安排", count: packCanConfirm, alert: packCanConfirm > 0 },
     ];
   }
   if (role === "warehouse") {

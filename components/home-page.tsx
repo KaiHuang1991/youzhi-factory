@@ -141,7 +141,7 @@ export function HomePage() {
             </p>
           </div>
         ) : (
-          <div className="card-bd muted">点展开可看 6 条最短路径（有库存发货 / 缺配件 / 包装入库 / 驳回改单 / 出库 / 收款）。</div>
+          <div className="card-bd muted">点展开可看 6 条最短路径（有库存发货 / 缺配件 / 包装入库 / 业务改单 / 出库 / 收款）。</div>
         )}
       </div>
     </div>

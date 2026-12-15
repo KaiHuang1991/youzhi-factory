@@ -202,8 +202,15 @@ export function Shell({ children }: { children: ReactNode }) {
           next = next.filter((item) => !isNewOrderTab(item));
         }
         if (!next.includes(pathname)) next.push(pathname);
+      } else if (pending && (pathname === pending.from || (isNewOrderTab(pathname) && isNewOrderTab(pending.from)))) {
+        // 路由尚未切走：不要把「新建销售单」页签加回来
+        next = current;
       } else {
         next = current.includes(pathname) ? current : [...current, pathname];
+        // 已打开订单详情后，清掉残留的新建页签
+        if (pathname.startsWith("/orders/") && !isNewOrderTab(pathname)) {
+          next = next.filter((item) => !isNewOrderTab(item));
+        }
       }
       writeTabs(`${state.me.id}:${state.me.activeRole}`, next);
       return next;

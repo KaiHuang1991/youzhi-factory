@@ -76,7 +76,7 @@ const CASE_SHOTS: Record<string, { file: string; caption: string }[]> = {
   F: [{ file: "03-sales-orders.png", caption: "界面参考：销售单列表" }],
   G: [{ file: "05-sales-order-detail.png", caption: "界面参考：申请发货（系统会拦截超发）" }],
   H: [{ file: "02-sales-home.png", caption: "界面参考：业务侧收款与关单入口" }],
-  I: [{ file: "08-pack-bom.png", caption: "界面参考：外购可无 BOM；自制需成品配件关联" }],
+  I: [{ file: "08-pack-bom.png", caption: "界面参考：外购可无物料关联；自制需在产品物料管理关联" }],
   J: [{ file: "14-wh-outbound.png", caption: "界面参考：出库申请在确认前可撤回" }],
   K: [{ file: "01-login.png", caption: "界面参考：各部门账号登录后权限不同" }],
   L: [

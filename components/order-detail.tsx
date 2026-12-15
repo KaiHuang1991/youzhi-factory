@@ -24,7 +24,6 @@ import {
   orderAmount,
   orderDemandLeft,
   orderFullyReady,
-  orderReadyLabel,
   orderShippable,
   paidAmountOf,
   PAY_ACCOUNTS,
@@ -90,7 +89,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const [scheduleNote, setScheduleNote] = useState("");
   const [bomFor, setBomFor] = useState("");
   const [bomDraft, setBomDraft] = useState<{ productId: string; items: ProductPart[] } | null>(null);
-  const [dialog, setDialog] = useState<"reject" | "cancel" | "rejectShip" | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "rejectShip" | null>(null);
   const [tool, setTool] = useState<null | "share" | "mail" | "buy">(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptDate, setReceiptDate] = useState("");
@@ -102,7 +101,6 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   const [returnQty, setReturnQty] = useState<Record<string, string>>({});
   const [returnDisp, setReturnDisp] = useState<Record<string, ReturnDisposition>>({});
   const [returnNote, setReturnNote] = useState("");
-  const [moreOpen, setMoreOpen] = useState(false);
   const order = state?.orders.find((item) => item.id === id) || null;
   const signature = order ? order.lines.map((line) => `${line.id}:${line.deliveredQty}:${line.orderPool}:${line.reservedRemaining}`).join("|") : "";
   const partIssueKey = order
@@ -158,13 +156,19 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   }, [order, signature, shipKey]);
 
   useEffect(() => {
-    if (!order) return;
-    if (typeof window === "undefined" || window.location.hash !== "#ship") return;
-    const timer = window.setTimeout(() => {
-      const node = pageRef.current?.querySelector("[data-ship], #ship");
-      node?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 120);
-    return () => window.clearTimeout(timer);
+    if (!order || typeof window === "undefined") return;
+    function scrollToHash() {
+      const hash = window.location.hash;
+      if (hash !== "#ship" && hash !== "#link-bom" && hash !== "#schedule") return;
+      const selector =
+        hash === "#ship" ? "[data-ship], #ship" : hash === "#link-bom" ? "#link-bom" : "#schedule";
+      window.setTimeout(() => {
+        pageRef.current?.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 120);
+    }
+    scrollToHash();
+    window.addEventListener("hashchange", scrollToHash);
+    return () => window.removeEventListener("hashchange", scrollToHash);
   }, [order]);
 
   const deferredUnscheduled =
@@ -718,62 +722,17 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 value={shipBucket(order) === "over" ? "over" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "partial_delivered" : order.status}
                 label={shipBucket(order) === "over" ? "超发货" : shipBucket(order) === "partial" && ["fully_delivered", "closed"].includes(order.status) ? "部分交付" : ORDER_STATUS_LABEL[order.status]}
               />
-              {shipBucket(order) === "over" ? null : <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "requested"} label={shipLabel(order)} />}
+              {shipBucket(order) === "partial" || shipBucket(order) === "full" || shipBucket(order) === "over" ? (
+                <Tag value={shipBucket(order) === "full" ? "fully_delivered" : shipBucket(order) === "partial" ? "partial_delivered" : "over"} label={shipLabel(order)} />
+              ) : null}
               {hasGoodsReturn(order) ? <Tag value="rejected" label={`有退货 ${returnedBoxesOf(order)} 箱`} /> : null}
-              {(partsReady || someLinePackable) &&
-              (order.status === "pending_schedule" || deferredUnscheduled) &&
-              order.status !== "schedule_rejected" ? (
-                <span className="ready-mark">{partsReady ? "可包装" : "部分可包装"}</span>
-              ) : null}
-              {order.awaitingInbound ? <Tag value="await" label="生产完成(待入库)" /> : null}
               {openRequest ? <Tag value="requested" label="等待仓库发货" /> : null}
-              {!openRequest && !order.awaitingInbound && orderFullyReady(order) ? <span className="ready-mark">全部备齐</span> : null}
-              {!openRequest && !order.awaitingInbound && !orderFullyReady(order) && orderShippable(order) > 0 ? <Tag value="partial_delivered" label="部分可出" /> : null}
-              {!openRequest && !order.awaitingInbound && orderReadyLabel(order, state.outbounds) === "未备齐" ? <Tag value="await" label="未备齐" /> : null}
-              {scenario.primary ? (
-                <Link className="btn btn-primary" href={scenario.primary.href}>
-                  {scenario.primary.label}
-                </Link>
-              ) : null}
-              <button className="btn" type="button" onClick={() => setMoreOpen((v) => !v)}>
-                {moreOpen ? "收起" : "更多操作"}
-              </button>
+              <Link className="btn" href="/orders">
+                返回列表
+              </Link>
             </div>
           }
         />
-        {moreOpen ? (
-          <div className="action-bar" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-            <button className="btn btn-sm" type="button" onClick={() => window.print()}>
-              打印送货清单
-            </button>
-            {sales && order.status !== "cancelled" && order.status !== "closed" ? (
-              <button className="btn btn-sm" type="button" onClick={() => setEditing(true)}>
-                编辑
-              </button>
-            ) : null}
-            {sales ? (
-              <button className="btn btn-sm" type="button" disabled={busy} onClick={copyOrder}>
-                复制新增
-              </button>
-            ) : null}
-            <button className="btn btn-sm" type="button" onClick={exportOrder}>
-              导出
-            </button>
-            {sales && order.status === "fully_delivered" ? (
-              <button className="btn btn-sm" type="button" disabled={busy} onClick={() => act("order.close", { id: order.id }, "订单已关闭")}>
-                关闭订单
-              </button>
-            ) : null}
-            {sales ? (
-              <button className="btn btn-sm btn-danger" type="button" onClick={() => (canDelete ? setDialog("cancel") : notify("已送货或已结束的订单不能删除"))}>
-                删除
-              </button>
-            ) : null}
-            <Link className="btn btn-sm" href="/orders">
-              返回列表
-            </Link>
-          </div>
-        ) : null}
         {(() => {
           const progress = orderProgressHint(order, state);
           return (
@@ -797,7 +756,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
               <div className="card scenario-panel">
                 <div className="card-hd">
                   <span>当前场景 · {scenario.title}</span>
-                  {scenario.primary ? (
+                  {scenario.primary &&
+                  (scenario.primary.href.includes("#") || scenario.primary.href !== `/orders/${order.id}`) ? (
                     <Link className="btn btn-sm btn-primary" href={scenario.primary.href}>
                       {scenario.primary.label}
                     </Link>
@@ -1289,7 +1249,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 </>
               ) : null}
               <div style={{ marginTop: canShowPack ? 16 : 0 }}>
-                <div className="links" style={{ marginBottom: 8 }}>
+                <div className="links" id="link-bom" style={{ marginBottom: 8 }}>
                   <span className="strong">配件明细</span>
                   {partPlan.products.map((product) => {
                     const buy = isBuyProduct(product);
@@ -1310,7 +1270,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                           setBomDraft({ productId: product.id, items: product.bom });
                         }}
                       >
-                        {product.sku} {product.bom.length ? "调整关联" : "关联配件"}
+                        {productLabel(product.sku, product.name)} {product.bom.length ? "调整物料" : "物料管理"}
                       </button>
                     );
                   })}
@@ -1466,7 +1426,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 ) : buyOnly ? (
                   <p className="muted">外购成品无需关联配件。</p>
                 ) : (
-                  <p className="muted">还没有关联配件。点上方「关联配件」，选这个成品要用的奶嘴、瓶盖等，并填写每个成品用几个。</p>
+                  <p className="muted">还没有关联配件。点上方「物料管理」，选这个成品要用的奶嘴、瓶盖等，并填写每个成品用几个。</p>
                 )}
               </div>
               <label className="field" style={{ marginTop: 12 }}>
@@ -1474,21 +1434,6 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 <textarea rows={2} value={scheduleNote} onChange={(event) => setScheduleNote(event.target.value)} />
               </label>
               <div className="action-bar detail-actions" style={{ marginTop: 12 }}>
-                <button
-                  className="btn btn-danger"
-                  type="button"
-                  disabled={busy || order.status !== "pending_schedule" || hasIssuedParts}
-                  title={
-                    hasIssuedParts
-                      ? "已分配配件后不能驳回减货，请业务改小箱数"
-                      : order.status !== "pending_schedule"
-                        ? "继续包装中不可驳回整单"
-                        : "未分配时可驳回，由业务改单"
-                  }
-                  onClick={() => setDialog("reject")}
-                >
-                  驳回
-                </button>
                 {canDeallocate ? (
                   <button
                     className="btn"
@@ -1852,8 +1797,14 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 
         <div className="mz-dock">
           {sales ? (
-            <button className="btn" type="button" onClick={() => openTab("/orders/new")}>
-              新建销售单
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() =>
+                openTab(`/orders/new?customer=${encodeURIComponent(order.customerName)}`)
+              }
+            >
+              再来一单
             </button>
           ) : null}
           <button className="btn" type="button" onClick={() => setTool("share")}>
@@ -1868,8 +1819,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
             发邮件
           </button>
           {sales ? (
-            <button className="btn" type="button" disabled={busy} onClick={copyOrder}>
-              复制新增
+            <button className="btn" type="button" disabled={busy} onClick={copyOrder} title="复制本单全部明细为新草稿">
+              复制明细
             </button>
           ) : null}
           <button className="btn" type="button" onClick={exportOrder}>
@@ -1938,19 +1889,6 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         <p>金额 {money(orderAmount(order))}。送货不超过订单需求。</p>
       </section>
 
-      {dialog === "reject" ? (
-        <ReasonDialog
-          title="驳回排单"
-          label="驳回原因"
-          confirmText="确认驳回"
-          danger
-          onClose={() => setDialog(null)}
-          onConfirm={async (reason) => {
-            const done = await act("schedule.reject", { orderId: order.id, reason }, "已驳回，已通知销售");
-            if (done.ok) setDialog(null);
-          }}
-        />
-      ) : null}
       {dialog === "rejectShip" && openRequest ? (
         <ReasonDialog
           title="驳回发货申请"
@@ -2373,7 +2311,8 @@ function BomEditor({
             onClick={() => {
               const items = rows.filter((row) => row.partId).map((row) => ({ partId: row.partId, qty: Number(row.qty) }));
               if (items.length === 0) {
-                onInvalid("请先选择配件");
+                if (initial.length > 0 && !window.confirm("确定清空该成品的全部配件关联？")) return;
+                void onSave([]);
                 return;
               }
               if (items.some((item) => !Number.isInteger(item.qty) || item.qty <= 0)) {
@@ -2394,7 +2333,7 @@ function BomEditor({
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          输入名称就会列出配件。点颜色选定。每个配件只选一次，选完自动多出一行继续选下一个。
+          输入名称就会列出配件。点颜色选定。每个配件只选一次；点「去掉」后保存即可取消关联。
         </p>
       </div>
     </div>

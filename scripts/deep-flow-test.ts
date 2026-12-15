@@ -118,23 +118,13 @@ async function main() {
     "2.4 包装不能确认出库",
   );
 
-  // ========== 3. 包装：驳回 → 销售再提交 ==========
-  res = perform(pack.id, "packaging", "schedule.reject", { orderId: draftId, reason: "颜色不对，请改单" });
-  assert(orderOf(res.state, draftId).status === "schedule_rejected", "3.1 包装可驳回");
-  res = perform(sales.id, "sales", "order.save", {
-    id: draftId,
-    submit: true,
-    customerName: "深测客户甲",
-    contact: "张先生 13900001111",
-    address: "义乌测试路 1 号",
-    orderDate: today,
-    remark: "改后重提",
-    lines: [
-      { id: linePink.id, productId: "p_ab8005", variantId: "v_ab_pink", boxCount: 3, unitPrice: 2.8, warehouseId: "wh_fg" },
-      { id: lineBlue.id, productId: "p_ab8005", variantId: "v_ab_blue", boxCount: 2, unitPrice: 2.8, warehouseId: "wh_fg" },
-    ],
-  });
-  assert(orderOf(res.state, draftId).status === "pending_schedule", "3.2 驳回后可再提交");
+  // ========== 3. 包装不能驳回销售单 ==========
+  expectThrow(
+    () => perform(pack.id, "packaging", "schedule.reject", { orderId: draftId, reason: "颜色不对，请改单" }),
+    "不能驳回",
+    "3.1 包装不可驳回销售单",
+  );
+  assert(orderOf(res.state, draftId).status === "pending_schedule", "3.2 驳回被拒后仍待三楼处理");
 
   // ========== 4. 包装：配件不足时不能确认包装 ==========
   expectThrow(

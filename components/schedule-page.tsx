@@ -70,10 +70,9 @@ export function SchedulePage() {
   if (!state) return null;
   const role = state.me.activeRole;
   const stage = (values.stage || "") as ScheduleStage | "";
-  const missingBomOrders = ordersMissingBom(state.orders, state.products).map((order) => ({
-    order,
-    products: unlinkedBomProducts(order, state.products),
-  }));
+  const missingBomRows = ordersMissingBom(state.orders, state.products).flatMap((order) =>
+    unlinkedBomProducts(order, state.products).map((product) => ({ order, product })),
+  );
   const shortages = partShortages(state);
   // 一楼入库后库存已够的，不再出现在「还需一楼生产」；分配/包装改到销售单页
   const floorNeed = shortages
@@ -134,7 +133,7 @@ export function SchedulePage() {
       <div className="card">
         <div className="card-hd">
           <span>① 含未关联配件产品的订单</span>
-          {missingBomOrders.length > 0 ? <span className="mz-bad">{missingBomOrders.length} 张待关联</span> : null}
+          {missingBomRows.length > 0 ? <span className="mz-bad">{missingBomRows.length} 个待关联</span> : null}
         </div>
         <div className="table-wrap">
           <table className="sheet">
@@ -148,22 +147,29 @@ export function SchedulePage() {
               </tr>
             </thead>
             <tbody>
-              {missingBomOrders.map(({ order, products }) => (
-                <tr key={order.id}>
-                  <td className="strong">{order.orderNo}</td>
-                  <td>{order.customerName}</td>
-                  <td>{order.orderDate}</td>
-                  <td>
-                    {products.map((item) => productLabel({ sku: item.sku, name: item.name })).join("、") || "—"}
-                  </td>
-                  <td>
-                    <Link className="btn btn-sm btn-primary" href={`/orders/${order.id}#schedule`}>
-                      去关联
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-              {missingBomOrders.length === 0 ? (
+              {missingBomRows.map(({ order, product }) => {
+                const label = productLabel(product.sku, product.name) || product.sku || product.name || product.productId;
+                const search = productLabel(product.sku, product.name) || product.sku || product.name;
+                const bomHref = `/products/bom?product=${encodeURIComponent(search)}&edit=${encodeURIComponent(product.productId)}`;
+                return (
+                  <tr key={`${order.id}-${product.productId}`}>
+                    <td className="strong">
+                      <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
+                    </td>
+                    <td>{order.customerName}</td>
+                    <td>{order.orderDate}</td>
+                    <td>
+                      <Link href={bomHref}>{label}</Link>
+                    </td>
+                    <td>
+                      <Link className="btn btn-sm btn-primary" href={bomHref}>
+                        去关联
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+              {missingBomRows.length === 0 ? (
                 <tr>
                   <td colSpan={5}>
                     <div className="empty">等待安排的自制成品都已关联配件（外购成品无需关联）</div>
@@ -495,7 +501,7 @@ export function ScheduleForm() {
   async function save(release: boolean) {
     if (!product) return notify("请先选择成品");
     if (!variant) return notify("请选择颜色规格");
-    if (!bom.length) return notify("这个成品还没有关联配件，请先到「成品配件」里关联");
+    if (!bom.length) return notify("这个成品还没有关联配件，请先到「产品物料管理」里关联");
     if (!boxes) return notify("请填写备货箱数");
     const payload = rows
       .map((row) => ({ partId: row.part.id, qty: Number(row.qty) }))
@@ -554,9 +560,16 @@ export function ScheduleForm() {
           <div className="empty">请先选择成品</div>
         ) : !bom.length ? (
           <div className="empty">
-            这个成品还没有关联配件。请先到侧栏「成品配件」维护关联，再回来备货配件生产。
+            这个成品还没有关联配件。请先到侧栏「产品物料管理」维护关联，再回来备货配件生产。
             <div style={{ marginTop: 8 }}>
-              <Link className="btn btn-sm" href="/products/bom">
+              <Link
+                className="btn btn-sm"
+                href={
+                  product
+                    ? `/products/bom?product=${encodeURIComponent(productLabel(product.sku, product.name))}&edit=${encodeURIComponent(product.id)}`
+                    : "/products/bom"
+                }
+              >
                 去关联配件
               </Link>
             </div>

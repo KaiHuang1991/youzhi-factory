@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { can, partLabel, productLabel } from "@/lib/format";
 import { filtering, queryOf, textHit, unique } from "@/lib/list-filter";
 import type { Part, ProductPart } from "@/lib/types";
@@ -85,7 +86,8 @@ function BomEditor({
             onClick={() => {
               const items = rows.filter((row) => row.partId).map((row) => ({ partId: row.partId, qty: Number(row.qty) }));
               if (items.length === 0) {
-                onInvalid("请先选择配件");
+                if (initial.length > 0 && !window.confirm("确定清空该成品的全部配件关联？")) return;
+                void onSave([]);
                 return;
               }
               if (items.some((item) => !Number.isInteger(item.qty) || item.qty <= 0)) {
@@ -106,7 +108,7 @@ function BomEditor({
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          搜索配件名称或编码后点选。每个配件只选一次，选完自动多出一行。
+          搜索配件名称或编码后点选。每个配件只选一次，选完自动多出一行。点「去掉」后保存即可取消关联。
         </p>
       </div>
     </div>
@@ -115,12 +117,27 @@ function BomEditor({
 
 export function ProductBomPage() {
   const { state, act, busy, notify } = useStore();
+  const params = useSearchParams();
   const [values, setValues] = useState<Record<string, string>>({});
   const [page, setPage] = useState(1);
   const [editingId, setEditingId] = useState("");
+  const paramProduct = (params.get("product") || "").trim();
+  const paramEdit = (params.get("edit") || "").trim();
+
+  useEffect(() => {
+    if (!paramProduct && !paramEdit) return;
+    setValues((current) => {
+      const next = { ...current };
+      if (paramProduct) next.product = paramProduct;
+      return next;
+    });
+    setPage(1);
+    if (paramEdit) setEditingId(paramEdit);
+  }, [paramProduct, paramEdit]);
+
   if (!state) return null;
   if (!can(state.me.activeRole, ["packaging"])) {
-    return <PageHeader title="成品配件" desc="只有产品包装可以维护成品与配件的关联。" />;
+    return <PageHeader title="产品物料管理" desc="只有产品包装可以维护成品与配件的关联。" />;
   }
 
   const rows = state.products.filter((product) => {
@@ -146,7 +163,7 @@ export function ProductBomPage() {
   return (
     <div>
       <PageHeader
-        title="成品配件"
+        title="产品物料管理"
         desc="包装部可新建成品，并在这里为成品关联配件用量。关联好后，排单和备货排单都会按这套用量计算。"
         extra={
           <div className="links">

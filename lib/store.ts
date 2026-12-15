@@ -1735,22 +1735,8 @@ function confirmSchedule(db: DB, user: Actor, payload: Record<string, any>) {
   return { inboundId: ticket.id };
 }
 
-function rejectSchedule(db: DB, user: Actor, orderId: string, reason: string) {
-  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以驳回排单");
-  const why = text(reason);
-  if (!why) throw new BizError("请填写驳回原因");
-  const order = mustOrder(db, orderId);
-  if (order.status !== "pending_schedule") throw new BizError("只有待三楼处理的订单可以驳回");
-  // 包装减货/驳回仅未分配配件时可做；已分配后请业务改箱数，勿走驳回
-  if ((order.partIssues || []).some((item) => item.qty > 0)) {
-    throw new BizError("已分配配件后不能驳回减货，请业务改小箱数；少发按申请数量出库");
-  }
-  order.status = "schedule_rejected";
-  order.rejectedReason = why;
-  order.rejectedBy = user.name;
-  order.rejectedAt = nowIso();
-  pushEvent(order, user.name, "排单驳回", why);
-  notify(db, ["sales"], "排单驳回", `${order.orderNo} 被驳回：${why}`, `/orders/${order.id}`);
+function rejectSchedule(_db: DB, _user: Actor, _orderId: string, _reason: string) {
+  throw new BizError("包装不能驳回销售单；数量或颜色有误请联系业务改单后重新提交");
 }
 
 function requestReschedule(db: DB, user: Actor, id: string) {
@@ -3292,6 +3278,29 @@ function savePart(db: DB, user: Actor, payload: Record<string, any>) {
   part.warehouseId = warehouseId;
   part.stockLower = Math.max(0, int(payload.stockLower ?? 0, "库存下限"));
   part.remark = text(payload.remark);
+  // 编辑时可直接改现存（与成品库存查询改数类似）
+  if (payload.id && payload.onHand !== undefined && payload.onHand !== null && payload.onHand !== "") {
+    const onHand = int(payload.onHand, "现存");
+    if (onHand < 0) throw new BizError("现存不能为负");
+    const stock = getStock(db, "part", part.id, warehouseId);
+    if (onHand < stock.reserved) throw new BizError(`现存不能小于已占用 ${stock.reserved}`);
+    const delta = onHand - stock.onHand;
+    if (delta !== 0) {
+      stock.onHand = onHand;
+      ledger(db, {
+        type: "adjust",
+        itemType: "part",
+        itemId: part.id,
+        warehouseId,
+        deltaOnHand: delta,
+        deltaReserved: 0,
+        refType: "part",
+        refId: part.id,
+        actor: user.name,
+        note: text(payload.reason) || `${sku} 档案改为现存 ${onHand}`,
+      });
+    }
+  }
   return { id: part.id };
 }
 

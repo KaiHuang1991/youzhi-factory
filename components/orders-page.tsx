@@ -215,7 +215,7 @@ export function OrdersPage() {
         extra={
           can(role, ["sales"]) ? (
             <button className="btn btn-primary" type="button" onClick={() => openTab("/orders/new")}>
-              新建销售单
+              再来一单
             </button>
           ) : null
         }

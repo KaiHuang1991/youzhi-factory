@@ -4,7 +4,7 @@ import {
   orderHasPendingShip,
   shipProgressText,
 } from "./format";
-import { orderPartNeeds, orderReadyToPack } from "./part-demand";
+import { orderMissingBom, orderPartNeeds, orderReadyToPack } from "./part-demand";
 import { scheduleStage } from "./schedule-doc";
 import type { PartSchedule, PublicState, SalesOrder } from "./types";
 
@@ -125,6 +125,18 @@ export function orderProgressHint(order: SalesOrder, state: PublicState): OrderP
         waitingParts: true,
         lifecycleIndex: 1,
         lifecycleNote: "配件生产中",
+      };
+    }
+    if (orderMissingBom(order, state.products)) {
+      return {
+        statusLabel,
+        current: "等三楼安排包装",
+        next: "先关联产品物料",
+        detail: "当前位置：等三楼安排包装。本单有自制成品尚未关联配件，请在销售单下方做物料管理。",
+        relatedScheduleNos: [],
+        waitingParts: false,
+        lifecycleIndex: 1,
+        lifecycleNote: "待关联物料",
       };
     }
     if (canPack) {

@@ -1,5 +1,5 @@
 import { lineUncovered, openForOrderQty } from "./format";
-import { orderMissingBom, orderPartNeeds, orderReadyToPack, waitingPackOrders } from "./part-demand";
+import { ordersMissingBom, waitingPackOrders } from "./part-demand";
 import type { InboundTicket, Part, PartSchedule, Product, SalesOrder, StockRow, WorkOrder } from "./types";
 
 export type ScheduleStage = "pending" | "released" | "await_inbound" | "partial" | "done";
@@ -378,7 +378,7 @@ export function ordersReadyToAllocate(input: {
   );
 }
 
-/** 侧栏「排单」角标：仅「还需一楼生产」+ 草稿。配件已够可分配的改计到销售单。 */
+/** 侧栏「配件生产」角标：待关联成品物料 + 还需一楼生产 + 草稿 PD */
 export function schedulePackagingBadge(input: {
   schedules: PartSchedule[];
   inbounds: InboundTicket[];
@@ -389,7 +389,9 @@ export function schedulePackagingBadge(input: {
   stocks: StockRow[];
 }) {
   const drafts = input.schedules.filter((ticket) => ticket.status === "draft").length;
+  const missingLink = ordersMissingBom(input.orders, input.products).length;
   const arrangeWaiting = waitingPackOrders(input.orders).filter((order) => {
+    if (ordersMissingBom([order], input.products).length) return false;
     return orderPartsPendingAllocate(order, input).some((line) => {
       if (line.left <= 0) return false;
       const part = input.parts.find((item) => item.id === line.partId);
@@ -399,10 +401,10 @@ export function schedulePackagingBadge(input: {
       return line.left > avail + withFloor;
     });
   }).length;
-  return drafts + arrangeWaiting;
+  return drafts + missingLink + arrangeWaiting;
 }
 
-/** 侧栏「销售单」包装角标：待分配 / 还缺 / 可包装（与销售单页「待分配」看板一致） */
+/** 侧栏「销售单」包装角标：凡尚未完成安排包装的订单（待三楼 / 待关联 / 缺配件 / 可包装 / 继续包装） */
 export function packagingOrdersBadge(input: {
   orders: SalesOrder[];
   products: Product[];
@@ -410,27 +412,7 @@ export function packagingOrdersBadge(input: {
   stocks: StockRow[];
   workOrders: WorkOrder[];
 }) {
-  const ids = new Set<string>();
-  for (const order of ordersOpenForAllocate(input.orders, input.workOrders)) {
-    const needs = orderPartNeeds(order, input.products, input.parts, input.workOrders, input.stocks);
-    const hasUnallocated = needs.some((line) => issuedOf(order, line.partId) < line.qty);
-    if (hasUnallocated) {
-      ids.add(order.id);
-      continue;
-    }
-    if (orderReadyToPack(order, input.products, input.parts, input.workOrders, input.stocks)) {
-      ids.add(order.id);
-      continue;
-    }
-    if (needs.length > 0 && needs.every((line) => issuedOf(order, line.partId) >= line.qty)) {
-      ids.add(order.id);
-      continue;
-    }
-    if (!needs.length && !orderMissingBom(order, input.products) && waitingPackOrders([order]).length > 0) {
-      ids.add(order.id);
-    }
-  }
-  return ids.size;
+  return ordersOpenForAllocate(input.orders, input.workOrders).length;
 }
 
 /** 侧栏「配件库存」角标：未读的配件入库提醒 */

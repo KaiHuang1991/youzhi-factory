@@ -43,7 +43,7 @@ const STATIC: Record<string, string> = {
   "/users": "账号管理",
   "/products": "产品",
   "/products/new": "新建产品",
-  "/products/bom": "成品配件",
+  "/products/bom": "产品物料管理",
   "/schedule": "配件生产",
   "/schedule/new": "备货配件生产",
   "/production": "生产单",

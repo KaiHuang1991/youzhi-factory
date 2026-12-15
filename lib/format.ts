@@ -464,7 +464,7 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/schedule", label: "配件生产", group: "业务" },
     { href: "/orders", label: "销售单", group: "业务" },
     { href: "/products", label: "产品", group: "资料" },
-    { href: "/products/bom", label: "成品配件", group: "资料" },
+    { href: "/products/bom", label: "产品物料管理", group: "资料" },
     { href: "/warehouse/inbound", label: "包装入库", group: "仓储" },
     { href: "/parts/stock", label: "配件库存", group: "配件" },
     { href: "/parts", label: "配件档案", group: "配件" },

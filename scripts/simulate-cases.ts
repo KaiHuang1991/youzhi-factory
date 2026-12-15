@@ -480,13 +480,13 @@ async function main() {
     finish(c, `分两次发货完成。中间进度为「已送 3/5 箱」，最终 ${shipProgressText(order)}。`, order);
   }
 
-  // ========== 场景 E：包装驳回 + 仓库驳回 ==========
+  // ========== 场景 E：业务改单 + 仓库驳回 ==========
   {
     const c = beginCase(
       "E",
-      "包装驳回改单 / 仓库驳回发货",
-      "包装可驳回待排单；仓库可驳回发货申请，业务可改后重提。",
-      "新建待排单后执行驳回链路。",
+      "业务改单 / 仓库驳回发货",
+      "包装不能驳回；业务可自行改单再提交；仓库可驳回发货申请。",
+      "新建待排单后业务改色，再走仓库驳回链路。",
     );
     let res = run(c, sales.name, "业务", "开单提交", "粉色 1 箱", () =>
       perform(sales.id, "sales", "order.save", {
@@ -495,17 +495,21 @@ async function main() {
         contact: "案例E 13800000005",
         address: "义乌案例路 E 号",
         orderDate: today,
-        remark: "案例E：驳回",
+        remark: "案例E：改单",
         lines: [{ productId: "p_ab8005", variantId: "v_ab_pink", boxCount: 1, unitPrice: 2.8, warehouseId: "wh_fg" }],
       }),
     );
     const orderId = res.result!.id;
     let order = orderOf(res.state, orderId);
-    res = run(c, pack.name, "包装", "驳回排单", "原因：颜色请改为绿色", () =>
-      perform(pack.id, "packaging", "schedule.reject", { orderId, reason: "颜色请改为绿色" }),
+    expectFail(
+      c,
+      pack.name,
+      "包装",
+      "尝试驳回排单",
+      "应被拒",
+      () => perform(pack.id, "packaging", "schedule.reject", { orderId, reason: "颜色请改为绿色" }),
+      "不能驳回",
     );
-    order = orderOf(res.state, orderId);
-    step(c, "系统", "—", "驳回后状态", order.orderNo, statusLabel(order.status), order.status === "schedule_rejected");
 
     res = run(c, sales.name, "业务", "改单再提交", "改为绿色 1 箱", () =>
       perform(sales.id, "sales", "order.save", {
@@ -549,7 +553,7 @@ async function main() {
       perform(wh.id, "warehouse", "outbound.confirm", { id: ck2.id }),
     );
     order = orderOf(res.state, orderId);
-    finish(c, "包装驳回→改单；仓库驳回→再申请，均可走通并最终发货。", order);
+    finish(c, "包装不可驳回；业务改单 + 仓库驳回再申请可走通并最终发货。", order);
   }
 
   // ========== 场景 F：取消未发货订单 ==========
@@ -1047,10 +1051,10 @@ async function main() {
       c,
       pack.name,
       "包装",
-      "已分配后尝试驳回",
+      "尝试驳回销售单",
       "应被拒",
       () => perform(pack.id, "packaging", "schedule.reject", { orderId, reason: "想减货" }),
-      "已分配配件",
+      "不能驳回",
     );
     run(c, pack.name, "包装", "安排包装", "生产 3", () =>
       perform(pack.id, "packaging", "schedule.confirm", {

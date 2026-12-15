@@ -4,6 +4,7 @@ type NeedLine = {
   id: string;
   productId: string;
   sku?: string;
+  productName?: string;
   variantId?: string;
   warehouseId?: string;
   boxCount: number;
@@ -76,15 +77,16 @@ export function unlinkedBomProducts(order: Pick<NeedOrder, "lines">, products: N
   const seen = new Set<string>();
   const rows: { productId: string; sku: string; name: string }[] = [];
   for (const line of order.lines) {
-    if (seen.has(line.productId)) continue;
+    if (!line.productId || seen.has(line.productId)) continue;
     seen.add(line.productId);
     const product = products.find((item) => item.id === line.productId);
     if (isBuyProduct(product)) continue;
     if ((product?.bom || []).some((link) => link.qty > 0)) continue;
     rows.push({
       productId: line.productId,
-      sku: product?.sku || line.sku || "",
-      name: product?.name || "",
+      sku: (product?.sku || line.sku || "").trim(),
+      // 档案缺失时回退订单行上的成品名，避免列表显示「—」
+      name: (product?.name || line.productName || "").trim(),
     });
   }
   return rows;
@@ -100,10 +102,11 @@ export function orderReadyToPack(
 ) {
   if (order.status === "schedule_rejected") return false;
   if (order.status !== "pending_schedule" && !order.reschedule) return false;
+  // 自制成品未关联配件时不算可包装（无 BOM 时 needs 也会为空，必须先拦）
+  if (orderMissingBom(order, products)) return false;
   const needs = orderPartNeeds(order, products, parts, workOrders, stocks);
   // 无配件需求：全外购，或成品库存已够可纯占用
   if (!needs.length) return true;
-  if (orderMissingBom(order, products)) return false;
   return needs.every((line) => issuedQtyOf(order, line.partId) >= line.qty);
 }
 
