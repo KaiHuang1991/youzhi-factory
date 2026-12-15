@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { can } from "@/lib/format";
+import { expandLineBomNeeds } from "@/lib/mix-color";
 import type { Part, PublicState, SalesOrder } from "@/lib/types";
 import { useStore } from "./shell";
 
@@ -47,14 +48,21 @@ export function collectPartNeeds(state: PublicState, order: SalesOrder, finishPi
     if (!product?.bom?.length) continue;
     const plannedPieces = Math.max(0, line.qtyToProduce) * line.packQty;
     const finishPieces = finishPiecesByLine?.[line.id] ?? plannedPieces;
-    for (const link of product.bom) {
-      const part = state.parts.find((item) => item.id === link.partId);
+    const plannedNeed = expandLineBomNeeds(line, product, state.parts, plannedPieces);
+    const finishNeed = expandLineBomNeeds(line, product, state.parts, finishPieces);
+    const partIds = new Set([...plannedNeed.keys(), ...finishNeed.keys()]);
+    for (const partId of partIds) {
+      const part = state.parts.find((item) => item.id === partId);
       if (!part) continue;
       const row = ensure(merged, state, order, part);
-      const label = `${product.sku} 每件 ${link.qty}`;
+      const templateQty = product.bom.find((link) => {
+        const template = state.parts.find((item) => item.id === link.partId);
+        return template && template.name === part.name;
+      })?.qty;
+      const label = `${product.sku} 每件 ${templateQty ?? "—"}`;
       row.per = row.per ? `${row.per}，${label}` : label;
-      row.planned += plannedPieces * link.qty;
-      row.finish += finishPieces * link.qty;
+      row.planned += plannedNeed.get(partId) || 0;
+      row.finish += finishNeed.get(partId) || 0;
     }
   }
   for (const item of [...(order.partIssues || []), ...(order.partMakes || [])]) {

@@ -126,6 +126,10 @@ export interface OrderLine {
   productName: string;
   sku: string;
   color: string;
+  /** 混装/混色时业务员勾选的组成色名称（至少 2 个，可每单不同） */
+  mixColors?: string[];
+  /** @deprecated 旧版按规格 id；读取时会折算为 mixColors */
+  mixVariantIds?: string[];
   packQty: number;
   boxCount: number;
   unitPrice: number;

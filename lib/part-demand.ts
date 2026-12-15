@@ -1,10 +1,14 @@
 import { lineUncovered, openForOrderQty } from "./format";
+import { expandLineBomNeeds } from "./mix-color";
 
 type NeedLine = {
   id: string;
   productId: string;
   sku?: string;
   productName?: string;
+  color?: string;
+  mixColors?: string[];
+  mixVariantIds?: string[];
   variantId?: string;
   warehouseId?: string;
   boxCount: number;
@@ -27,7 +31,14 @@ type NeedOrder = {
   partIssues?: { partId: string; qty: number }[];
 };
 
-type NeedProduct = { id: string; sku?: string; name?: string; source?: "make" | "buy"; bom?: { partId: string; qty: number }[] };
+type NeedProduct = {
+  id: string;
+  sku?: string;
+  name?: string;
+  source?: "make" | "buy";
+  bom?: { partId: string; qty: number }[];
+  variants?: { id: string; color: string }[];
+};
 
 export function isBuyProduct(product: Pick<NeedProduct, "source"> | undefined | null) {
   return product?.source === "buy";
@@ -152,6 +163,7 @@ export function orderPartPieces(
   return (coveredByPack + futureProduce) * line.packQty;
 }
 
+/** 按行展开配件需求：混色按组成色均分件数并匹配同色配件 */
 export function orderPartNeeds(
   order: NeedOrder,
   products: NeedProduct[],
@@ -164,11 +176,9 @@ export function orderPartNeeds(
     const pieces = orderPartPieces(order, line, workOrders, stocks);
     if (pieces <= 0) continue;
     const product = products.find((item) => item.id === line.productId);
-    for (const link of product?.bom || []) {
-      const part = parts.find((item) => item.id === link.partId);
-      if (!part) continue;
-      const qty = pieces * Math.max(0, link.qty);
-      if (qty <= 0) continue;
+    for (const [partId, qty] of expandLineBomNeeds(line, product, parts, pieces)) {
+      const part = parts.find((item) => item.id === partId);
+      if (!part || qty <= 0) continue;
       const row = rows.get(part.id) || { partId: part.id, sku: part.sku, name: part.name, spec: part.spec, unit: part.unit, qty: 0 };
       row.qty += qty;
       rows.set(part.id, row);
@@ -195,33 +205,27 @@ export function rollupWaitingParts(input: {
 
   for (const order of waiting) {
     const mine = new Map<string, number>();
-    for (const line of order.lines) {
-      const pieces = orderPartPieces(order, line, input.workOrders, input.stocks);
-      if (pieces <= 0) continue;
-      const product = input.products.find((item) => item.id === line.productId);
-      for (const link of product?.bom || []) {
-        const part = input.parts.find((item) => item.id === link.partId);
-        if (!part) continue;
-        const qty = pieces * Math.max(0, link.qty);
-        if (qty <= 0) continue;
-        mine.set(part.id, (mine.get(part.id) || 0) + qty);
-        const row = rows.get(part.id) || {
-          partId: part.id,
-          sku: part.sku,
-          name: part.name,
-          spec: part.spec,
-          unit: part.unit,
-          need: 0,
-          avail: availOf(part),
-          short: 0,
-          orders: [],
-        };
-        row.need += qty;
-        const found = row.orders.find((item) => item.orderId === order.id);
-        if (found) found.qty += qty;
-        else row.orders.push({ orderId: order.id, orderNo: order.orderNo, customerName: order.customerName, qty });
-        rows.set(part.id, row);
-      }
+    // 与订单缺料一致：混装按组成色展开到同名分色配件
+    for (const need of orderPartNeeds(order, input.products, input.parts, input.workOrders, input.stocks)) {
+      const part = input.parts.find((item) => item.id === need.partId);
+      if (!part || need.qty <= 0) continue;
+      mine.set(part.id, (mine.get(part.id) || 0) + need.qty);
+      const row = rows.get(part.id) || {
+        partId: part.id,
+        sku: part.sku,
+        name: part.name,
+        spec: part.spec,
+        unit: part.unit,
+        need: 0,
+        avail: availOf(part),
+        short: 0,
+        orders: [],
+      };
+      row.need += need.qty;
+      const found = row.orders.find((item) => item.orderId === order.id);
+      if (found) found.qty += need.qty;
+      else row.orders.push({ orderId: order.id, orderNo: order.orderNo, customerName: order.customerName, qty: need.qty });
+      rows.set(part.id, row);
     }
     byOrder.set(order.id, mine);
   }
@@ -252,19 +256,18 @@ export function partShortages(input: {
   const stocks = input.stocks || [];
   for (const order of waitingPackOrders(input.orders)) {
     const own = new Map<string, { sku: string; name: string; spec: string; unit: string; qty: number }>();
-    for (const line of order.lines) {
-      const pieces = orderPartPieces(order, line, input.workOrders, stocks);
-      if (pieces <= 0) continue;
-      const product = input.products.find((item) => item.id === line.productId);
-      for (const link of product?.bom || []) {
-        const part = input.parts.find((item) => item.id === link.partId);
-        if (!part) continue;
-        const qty = pieces * Math.max(0, link.qty);
-        if (qty <= 0) continue;
-        const row = own.get(part.id) || { sku: part.sku, name: part.name, spec: part.spec, unit: part.unit, qty: 0 };
-        row.qty += qty;
-        own.set(part.id, row);
-      }
+    // 与订单缺料一致：混装按组成色展开，避免只按 BOM 模板色统计导致「配件生产」漏项
+    for (const need of orderPartNeeds(order, input.products, input.parts, input.workOrders, stocks)) {
+      if (need.qty <= 0) continue;
+      const row = own.get(need.partId) || {
+        sku: need.sku,
+        name: need.name,
+        spec: need.spec,
+        unit: need.unit,
+        qty: 0,
+      };
+      row.qty += need.qty;
+      own.set(need.partId, row);
     }
     for (const issue of order.partIssues || []) {
       const row = own.get(issue.partId);

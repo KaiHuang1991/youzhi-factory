@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { money } from "@/lib/format";
+import { isMixColor, lineMixColors, mixVariantOf, MIX_COLOR_PRESETS, normalizeMixColors, solidVariants } from "@/lib/mix-color";
 import type { Customer, Product } from "@/lib/types";
 import { uid } from "@/lib/uid";
 import { useStore } from "./shell";
@@ -13,6 +14,8 @@ interface DraftLine {
   id?: string;
   productId: string;
   variantId: string;
+  mixColors: string[];
+  customColor: string;
   warehouseId: string;
   boxCount: string;
   unitPrice: string;
@@ -24,6 +27,8 @@ function emptyLine(): DraftLine {
     key: uid(),
     productId: "",
     variantId: "",
+    mixColors: [],
+    customColor: "",
     warehouseId: "",
     boxCount: "",
     unitPrice: "",
@@ -51,6 +56,7 @@ function snapshotOf(input: {
       id: line.id || "",
       productId: line.productId,
       variantId: line.variantId,
+      mixColors: [...line.mixColors].sort(),
       warehouseId: line.warehouseId,
       boxCount: line.boxCount.trim(),
       unitPrice: line.unitPrice.trim(),
@@ -183,9 +189,16 @@ function ProductSearch({
   const matches = (q ? products.filter((item) => `${item.sku} ${item.name}`.toLowerCase().includes(q)) : products).slice(0, 12);
 
   function pick(product: Product) {
-    const variantIdToUse = product.id === productId && variantId ? variantId : product.variants[0]?.id || "";
-    if (!variantIdToUse) return;
-    onPick(product.id, variantIdToUse);
+    const mix = mixVariantOf(product);
+    const solids = solidVariants(product);
+    const preferred =
+      product.id === productId && variantId
+        ? variantId
+        : mix && !solids.length
+          ? mix.id
+          : solids[0]?.id || mix?.id || product.variants[0]?.id || "";
+    if (!preferred) return;
+    onPick(product.id, preferred);
     setOpen(false);
   }
 
@@ -311,16 +324,21 @@ export function OrderForm({
       setLoaded(true);
       return;
     }
-    const nextLines = order.lines.map((line) => ({
-      key: line.id,
-      id: line.id,
-      productId: line.productId,
-      variantId: line.variantId,
-      warehouseId: line.warehouseId,
-      boxCount: String(line.boxCount),
-      unitPrice: String(line.unitPrice),
-      remark: line.remark,
-    }));
+    const nextLines = order.lines.map((line) => {
+      const product = state.products.find((item) => item.id === line.productId);
+      return {
+        key: line.id,
+        id: line.id,
+        productId: line.productId,
+        variantId: line.variantId,
+        mixColors: lineMixColors(line, product),
+        customColor: "",
+        warehouseId: line.warehouseId,
+        boxCount: String(line.boxCount),
+        unitPrice: String(line.unitPrice),
+        remark: line.remark,
+      };
+    });
     setCustomerName(order.customerName);
     setContact(order.contact);
     setAddress(order.address);
@@ -383,7 +401,10 @@ export function OrderForm({
 
   function onPick(key: string, productId: string, variantId: string) {
     const product = state!.products.find((item) => item.id === productId);
-    const variant = product?.variants.find((item) => item.id === variantId);
+    const mix = mixVariantOf(product);
+    const solids = solidVariants(product);
+    const preferId = mix && !solids.length ? mix.id : variantId;
+    const variant = product?.variants.find((item) => item.id === preferId);
     if (!product || !variant) return;
     setLines((current) =>
       current.map((line) =>
@@ -391,7 +412,9 @@ export function OrderForm({
           ? {
               ...line,
               productId,
-              variantId,
+              variantId: variant.id,
+              mixColors: [],
+              customColor: "",
               warehouseId: product.warehouseId,
               unitPrice: String(variant.salePrice),
               boxCount: line.boxCount || "1",
@@ -405,7 +428,83 @@ export function OrderForm({
     const product = state!.products.find((item) => item.id === productId);
     const variant = product?.variants.find((item) => item.id === variantId);
     if (!variant) return;
-    patch(key, { variantId, unitPrice: String(variant.salePrice) });
+    patch(key, { variantId, unitPrice: String(variant.salePrice), mixColors: [], customColor: "" });
+  }
+
+  function applyMixColors(key: string, mixColors: string[], locked: boolean) {
+    if (locked) return;
+    setLines((current) =>
+      current.map((line) => {
+        if (line.key !== key) return line;
+        const product = state!.products.find((item) => item.id === line.productId);
+        const mix = mixVariantOf(product);
+        const solids = solidVariants(product);
+        // 勾选 ≥2 种组成色 → 自动挂到混装规格；单色且有对应规格 → 用单色
+        if (mixColors.length >= 2 && mix) {
+          return {
+            ...line,
+            mixColors,
+            variantId: mix.id,
+            unitPrice: String(mix.salePrice ?? line.unitPrice),
+          };
+        }
+        if (mixColors.length === 1 && solids.length) {
+          const solid = solids.find((item) => item.color === mixColors[0]);
+          if (solid) {
+            return {
+              ...line,
+              mixColors: [],
+              variantId: solid.id,
+              unitPrice: String(solid.salePrice),
+            };
+          }
+        }
+        if (mix && !solids.length) {
+          return { ...line, mixColors, variantId: mix.id, unitPrice: String(mix.salePrice ?? line.unitPrice) };
+        }
+        return { ...line, mixColors };
+      }),
+    );
+  }
+
+  function toggleMixColor(key: string, color: string, locked: boolean) {
+    if (locked) return;
+    const line = lines.find((item) => item.key === key);
+    if (!line) return;
+    const on = line.mixColors.includes(color);
+    const next = on ? line.mixColors.filter((item) => item !== color) : [...line.mixColors, color];
+    applyMixColors(key, next, locked);
+  }
+
+  function addCustomMixColor(key: string, locked: boolean) {
+    if (locked) return;
+    const line = lines.find((item) => item.key === key);
+    if (!line) return;
+    const color = line.customColor.trim();
+    if (!color || isMixColor(color) || line.mixColors.includes(color)) {
+      patch(key, { customColor: "" });
+      return;
+    }
+    setLines((current) =>
+      current.map((item) => {
+        if (item.key !== key) return item;
+        const mixColors = [...item.mixColors, color];
+        const product = state!.products.find((entry) => entry.id === item.productId);
+        const mix = mixVariantOf(product);
+        const solids = solidVariants(product);
+        if (mixColors.length >= 2 && mix) {
+          return { ...item, mixColors, customColor: "", variantId: mix.id, unitPrice: String(mix.salePrice ?? item.unitPrice) };
+        }
+        if (mixColors.length === 1 && solids.length) {
+          const solid = solids.find((entry) => entry.color === mixColors[0]);
+          if (solid) return { ...item, mixColors: [], customColor: "", variantId: solid.id, unitPrice: String(solid.salePrice) };
+        }
+        if (mix && !solids.length) {
+          return { ...item, mixColors, customColor: "", variantId: mix.id, unitPrice: String(mix.salePrice ?? item.unitPrice) };
+        }
+        return { ...item, mixColors, customColor: "" };
+      }),
+    );
   }
 
   function pickCustomer(customer: Customer) {
@@ -427,6 +526,7 @@ export function OrderForm({
         id: line.id,
         productId: line.productId,
         variantId: line.variantId,
+        mixColors: line.mixColors,
         warehouseId: line.warehouseId,
         boxCount: Number(line.boxCount),
         unitPrice: Number(line.unitPrice),
@@ -440,6 +540,14 @@ export function OrderForm({
     const filled = lines.filter((line) => line.productId);
     if (filled.length === 0) return notify("请搜索并添加产品");
     if (filled.some((line) => !line.variantId || !Number(line.boxCount))) return notify("请把每一行的颜色和箱数填完整");
+    for (const line of filled) {
+      const product = state!.products.find((item) => item.id === line.productId);
+      const variant = product?.variants.find((item) => item.id === line.variantId);
+      if (!variant || !isMixColor(variant.color)) continue;
+      if (normalizeMixColors(line.mixColors).length < 2) {
+        return notify(`${product?.name || "产品"} 混装请至少勾选 2 种组成颜色（如粉蓝绿）`);
+      }
+    }
     const done = await act("order.save", { ...payload(), submit }, submit ? "订单已提交，等待三楼安排" : "订单已保存");
     if (!done.ok) return;
     const savedId = done.result?.id || id;
@@ -604,15 +712,68 @@ export function OrderForm({
                         onPick={(productId, variantId) => onPick(line.key, productId, variantId)}
                       />
                     </td>
-                    <td style={{ minWidth: 100 }}>
-                      <select value={line.variantId} disabled={!product || locked} onChange={(event) => onVariant(line.key, event.target.value, line.productId)}>
-                        <option value="">{product ? "请选择" : ""}</option>
-                        {product?.variants.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.color}
-                          </option>
-                        ))}
-                      </select>
+                    <td className="mix-color-cell" style={{ minWidth: 160 }}>
+                      {(() => {
+                        const mixVar = mixVariantOf(product);
+                        const solids = solidVariants(product);
+                        const mixOnly = Boolean(product && mixVar && solids.length === 0);
+                        const showMixPicks = Boolean(mixVar && (mixOnly || isMixColor(variant?.color || "") || line.mixColors.length > 0));
+                        return (
+                          <>
+                            {!mixOnly ? (
+                              <select
+                                value={solids.some((item) => item.id === line.variantId) ? line.variantId : ""}
+                                disabled={!product || locked}
+                                onChange={(event) => onVariant(line.key, event.target.value, line.productId)}
+                              >
+                                <option value="">{product ? "请选择单色" : ""}</option>
+                                {solids.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {item.color}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : null}
+                            {mixVar && (mixOnly || showMixPicks || solids.length > 0) ? (
+                              <div className="mix-color-picks" title="勾选本单组成色，按勾选均分件数扣对应配件">
+                                <div className="mix-color-label">{mixOnly ? "组成色（至少勾 2 种）" : "或勾选多种开混装（至少 2 种）"}</div>
+                                <div className="mix-color-list">
+                                  {[...MIX_COLOR_PRESETS, ...line.mixColors.filter((color) => !MIX_COLOR_PRESETS.includes(color))].map((color) => (
+                                    <label key={color} className="mix-color-pick">
+                                      <input
+                                        type="checkbox"
+                                        checked={line.mixColors.includes(color)}
+                                        disabled={locked}
+                                        onChange={() => toggleMixColor(line.key, color, locked)}
+                                      />
+                                      <span>{color}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                                {!locked ? (
+                                  <div className="mix-color-custom">
+                                    <input
+                                      value={line.customColor}
+                                      placeholder="其它颜色"
+                                      onChange={(event) => patch(line.key, { customColor: event.target.value })}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          addCustomMixColor(line.key, locked);
+                                        }
+                                      }}
+                                    />
+                                    <button className="btn btn-sm" type="button" onClick={() => addCustomMixColor(line.key, locked)}>
+                                      添加
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            {product && !mixVar && !solids.length ? <span className="muted">请先在产品档案添加颜色</span> : null}
+                          </>
+                        );
+                      })()}
                     </td>
                     <td style={{ minWidth: 110 }}>
                       <select value={line.warehouseId} disabled={!product || locked} onChange={(event) => patch(line.key, { warehouseId: event.target.value })}>

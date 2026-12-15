@@ -14,7 +14,7 @@ import { useStore } from "./shell";
 import { Modal, PageHeader } from "./ui";
 
 const TAGS = ["爆款", "新品", "促销"];
-const PRESETS = ["混装", "粉色", "紫色", "蓝色", "白色", "绿色", "透明", "黄色"];
+const PRESETS = ["混色", "混装", "粉色", "紫色", "蓝色", "白色", "绿色", "透明", "黄色"];
 const NAME_LIMIT = 98;
 
 interface DraftVariant {

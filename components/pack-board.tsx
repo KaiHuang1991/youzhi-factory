@@ -8,15 +8,16 @@ import { ListFoot, pageOf } from "./list-page";
 import { useStore } from "./shell";
 import { Empty } from "./ui";
 
-function gapText(gaps: { name: string; left: number; unit: string; floorGap: number; avail: number }[]) {
+function gapText(gaps: { name: string; spec?: string; left: number; unit: string; floorGap: number; avail: number }[]) {
   return gaps
-    .map((line) =>
-      line.floorGap > 0
-        ? `${line.name} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
+    .map((line) => {
+      const label = line.spec ? `${line.name} ${line.spec}` : line.name;
+      return line.floorGap > 0
+        ? `${label} ${line.left}${line.unit}（需一楼 ${line.floorGap}${line.unit}）`
         : line.avail < line.left
-          ? `${line.name} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
-          : `${line.name} ${line.left}${line.unit}`,
-    )
+          ? `${label} ${line.left}${line.unit}（库存 ${line.avail}，等一楼入库）`
+          : `${label} ${line.left}${line.unit}`;
+    })
     .join("，");
 }
 
@@ -122,7 +123,8 @@ export function PackBoardCard() {
                               }
                             >
                               <span>
-                                {line.name} {line.covered}/{line.qty}
+                                {line.name}
+                                {line.spec ? ` ${line.spec}` : ""} {line.covered}/{line.qty}
                                 {line.unit}
                               </span>
                               <span className={enough ? "pack-need-stock ok" : "pack-need-stock low"}>

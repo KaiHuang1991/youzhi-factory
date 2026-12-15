@@ -42,6 +42,7 @@ import type { OrderLine, Part, ProductPart, ReturnDisposition, SalesOrder } from
 import { useStore } from "./shell";
 import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
+import { expandLineBomNeeds, lineMixColors, mixColorLabel } from "@/lib/mix-color";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { isBuyProduct } from "@/lib/part-demand";
 import { issuedCoveredForProduct, linePartsIssuedForProduce, linePartsNeedBoxes, productsReadyToAllocate } from "@/lib/schedule-doc";
@@ -285,11 +286,10 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           adding && item.produce === 0 ? line.qtyToProduce : 0,
         );
         const mine = linePartNeed.get(line.id) || new Map<string, number>();
-        for (const link of product?.bom || []) {
-          const qty = produceBoxes * line.packQty * Math.max(0, link.qty);
+        for (const [partId, qty] of expandLineBomNeeds(line, product, state.parts, produceBoxes * line.packQty)) {
           if (qty <= 0) continue;
-          packNeed.set(link.partId, (packNeed.get(link.partId) || 0) + qty);
-          mine.set(link.partId, (mine.get(link.partId) || 0) + qty);
+          packNeed.set(partId, (packNeed.get(partId) || 0) + qty);
+          mine.set(partId, (mine.get(partId) || 0) + qty);
         }
         linePartNeed.set(line.id, mine);
       }
@@ -311,11 +311,13 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
       // 库存够：安排包装时会按实产自动补扣，不拦确认；库存不够才拦截
       if (partAvail < gap) {
         const short = gap - partAvail;
-        partShorts.push({ partId, name: label, unit, gap, avail: partAvail, short });
+        const shown = part?.spec ? `${label} ${part.spec}` : label;
+        partShorts.push({ partId, name: shown, unit, gap, avail: partAvail, short });
         shortPartIds.add(partId);
-        problems.push(`${label} 还缺 ${short}${unit}（实产需再扣 ${gap}${unit}，可用 ${partAvail}${unit}）`);
+        problems.push(`${shown} 还缺 ${short}${unit}（实产需再扣 ${gap}${unit}，可用 ${partAvail}${unit}）`);
       } else {
-        tips.push(`${label} 将按实产再扣 ${gap}${unit}（可用 ${partAvail}${unit}）`);
+        const shown = part?.spec ? `${label} ${part.spec}` : label;
+        tips.push(`${shown} 将按实产再扣 ${gap}${unit}（可用 ${partAvail}${unit}）`);
       }
     }
     // 按行归集：本行实产用到的不足配件（输入框标红 + 行下提示）
@@ -551,7 +553,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     sales &&
     !["partial_delivered", "fully_delivered", "closed", "cancelled"].includes(order.status) &&
     order.lines.every((line) => line.deliveredQty <= 0);
-  const brief = orderText(order);
+  const brief = orderText(order, state.products);
 
   function goShip() {
     const node = pageRef.current?.querySelector("[data-ship]");
@@ -578,6 +580,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
         lines: order.lines.map((line) => ({
           productId: line.productId,
           variantId: line.variantId,
+          mixColors: lineMixColors(line, state.products.find((item) => item.id === line.productId)),
           boxCount: line.boxCount,
           unitPrice: line.unitPrice,
           warehouseId: line.warehouseId,
@@ -591,11 +594,13 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 
   function exportOrder() {
     const header = ["编号", "产品", "颜色", "箱量", "每箱数量", "总数量", "单价", "金额", "送货数量", "备注"];
-    const rows = order.lines.map((line, index) =>
-      [index + 1, productLabel(line.sku, line.productName), line.color, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.deliveredQty, line.remark]
+    const rows = order.lines.map((line, index) => {
+      const product = state.products.find((item) => item.id === line.productId);
+      const colorText = mixColorLabel(line.mixColors, line.color, product, line.mixVariantIds);
+      return [index + 1, productLabel(line.sku, line.productName), colorText, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.deliveredQty, line.remark]
         .map(csvCell)
-        .join(","),
-    );
+        .join(",");
+    });
     downloadCsv(`${order.orderNo}.csv`, [`客户,${csvCell(order.customerName)}`, `单号,${csvCell(order.orderNo)}`, `合同金额,${orderAmount(order)}`, "", header.join(","), ...rows].join("\n"));
   }
   const assignNeeds = orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks).map((line) => {
@@ -682,9 +687,8 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           // 已填实产按实产；否则按短差（成品可占用不计）
           const boxes = linePartsNeedBoxes(row, state.stocks, plan[row.id]?.produce || 0);
           const pieces = boxes * row.packQty;
-          for (const link of product.bom || []) {
-            const qty = pieces * Math.max(0, link.qty);
-            if (qty > 0) needMap.set(link.partId, (needMap.get(link.partId) || 0) + qty);
+          for (const [partId, qty] of expandLineBomNeeds(row, product, state.parts, pieces)) {
+            if (qty > 0) needMap.set(partId, (needMap.get(partId) || 0) + qty);
           }
         }
       }
@@ -909,12 +913,13 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                 {order.lines.map((line, index) => {
                   const product = state.products.find((item) => item.id === line.productId);
                   const photo = product?.variants.find((item) => item.id === line.variantId)?.image || product?.image;
+                  const colorText = mixColorLabel(line.mixColors, line.color, product, line.mixVariantIds);
                   return (
                     <tr key={line.id}>
                       <td>{index + 1}</td>
                       <td>{productLabel(line.sku, line.productName)}</td>
                       <td>{photo ? <img className="line-thumb" src={photo} alt="" /> : <ColorDot color={line.color} bare />}</td>
-                      <td>{line.color}</td>
+                      <td>{colorText}</td>
                       <td className="num">{stockOf(line).onHand}</td>
                       <td className="num">{stockOf(line).reserved}</td>
                       <td className="num">{stockOf(line).avail}</td>
@@ -2134,8 +2139,14 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   );
 }
 
-function orderText(order: SalesOrder) {
-  const lines = order.lines.map((line, index) => `${index + 1}. ${productLabel(line.sku, line.productName)} ${line.color} ${line.boxCount}箱 × ${line.packQty}`).join("\n");
+function orderText(order: SalesOrder, products: { id: string; variants: { id: string; color: string }[] }[] = []) {
+  const lines = order.lines
+    .map((line, index) => {
+      const product = products.find((item) => item.id === line.productId);
+      const color = mixColorLabel(line.mixColors, line.color, product, line.mixVariantIds);
+      return `${index + 1}. ${productLabel(line.sku, line.productName)} ${color} ${line.boxCount}箱 × ${line.packQty}`;
+    })
+    .join("\n");
   const link = `${location.origin}/orders/${order.id}`;
   return `销售单 ${order.orderNo}\n客户：${order.customerName}\n地址：${order.address || "—"}\n合同金额：${money(orderAmount(order))}\n${lines}\n${link}`;
 }
@@ -2266,8 +2277,16 @@ function BomEditor({
       publish(rows.map((item) => (item.key === key ? { ...item, partId: "" } : item)));
       return;
     }
-    if (rows.some((item) => item.key !== key && item.partId === partId)) {
-      onInvalid("这个配件已经选过了，换一个");
+    const picked = parts.find((item) => item.id === partId);
+    if (
+      picked &&
+      rows.some((item) => {
+        if (item.key === key || !item.partId) return false;
+        const other = parts.find((part) => part.id === item.partId);
+        return other?.name === picked.name;
+      })
+    ) {
+      onInvalid("同名配件只需关联一次（颜色开单时自动匹配）");
       return;
     }
     const next = rows.map((item) => (item.key === key ? { ...item, partId } : item));
@@ -2280,7 +2299,7 @@ function BomEditor({
       <div className="card-bd">
         {rows.map((row) => (
           <div className="inline-inputs" key={row.key} style={{ marginBottom: 8, alignItems: "flex-start" }}>
-            <PartSearch parts={parts} partId={row.partId} onChange={(partId) => pickPart(row.key, partId)} />
+            <PartSearch mode="family" parts={parts} partId={row.partId} onChange={(partId) => pickPart(row.key, partId)} />
             <input
               style={{ marginTop: 0 }}
               value={row.qty}
@@ -2319,8 +2338,11 @@ function BomEditor({
                 onInvalid("每个成品用量必须是大于 0 的整数");
                 return;
               }
-              if (new Set(items.map((item) => item.partId)).size !== items.length) {
-                onInvalid("同一成品里配件不能重复");
+              const names = items
+                .map((item) => parts.find((part) => part.id === item.partId)?.name || item.partId)
+                .filter(Boolean);
+              if (new Set(names).size !== names.length) {
+                onInvalid("同一成品里同名配件只能关联一次");
                 return;
               }
               void onSave(items);
@@ -2333,7 +2355,7 @@ function BomEditor({
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          输入名称就会列出配件。点颜色选定。每个配件只选一次；点「去掉」后保存即可取消关联。
+          搜索配件名称后点选种类即可，无需选颜色。同名配件只关联一次；点「去掉」后保存即可取消关联。
         </p>
       </div>
     </div>

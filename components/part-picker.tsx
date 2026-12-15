@@ -51,6 +51,20 @@ function partLabel(part: Part) {
   return `${part.name}${part.spec ? ` ${part.spec}` : ""}`;
 }
 
+function familyLabel(part: Part) {
+  return part.name;
+}
+
+/** 物料关联用：同名配件任选一条作模板，优先混装 */
+export function preferTemplatePart(group: Part[]) {
+  if (!group.length) return undefined;
+  return (
+    group.find((item) => item.spec === "混装" || item.spec === "混色") ||
+    group.find((item) => !item.spec) ||
+    group[0]
+  );
+}
+
 function normSku(value: string) {
   return value.toLowerCase().replace(/[\s\-_/]/g, "");
 }
@@ -96,19 +110,23 @@ export function PartSearch({
   parts,
   partId,
   onChange,
+  mode = "color",
 }: {
   parts: Part[];
   partId: string;
   onChange: (partId: string) => void;
+  /** color=选具体分色；family=物料关联只选配件种类（不选颜色） */
+  mode?: "color" | "family";
 }) {
+  const byFamily = mode === "family";
   const selected = parts.find((item) => item.id === partId);
-  const [query, setQuery] = useState(selected ? partLabel(selected) : "");
+  const [query, setQuery] = useState(selected ? (byFamily ? familyLabel(selected) : partLabel(selected)) : "");
   const [open, setOpen] = useState(false);
   const [pendingId, setPendingId] = useState(partId || "");
   useEffect(() => {
     if (!selected) return;
-    setQuery(partLabel(selected));
-  }, [selected]);
+    setQuery(byFamily ? familyLabel(selected) : partLabel(selected));
+  }, [selected, byFamily]);
   useEffect(() => {
     if (open) setPendingId(partId || "");
   }, [open, partId]);
@@ -130,9 +148,15 @@ export function PartSearch({
     const part = parts.find((item) => item.id === id);
     if (!part) return;
     onChange(part.id);
-    setQuery(partLabel(part));
+    setQuery(byFamily ? familyLabel(part) : partLabel(part));
     setPendingId(part.id);
     setOpen(false);
+  }
+
+  function confirmFamily(group: Part[]) {
+    const part = preferTemplatePart(group);
+    if (!part) return;
+    confirmPick(part.id);
   }
 
   const image = selected ? parts.find((item) => item.name === selected.name && item.image)?.image || selected.image : "";
@@ -142,11 +166,17 @@ export function PartSearch({
       <div className="part-pick-row">
         <input
           value={query}
-          placeholder="输入配件名称、编码或颜色"
+          placeholder={byFamily ? "输入配件名称或编码" : "输入配件名称、编码或颜色"}
           aria-label="搜索配件"
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
+            if (byFamily) {
+              if (groups.length !== 1) return;
+              event.preventDefault();
+              confirmFamily(groups[0]);
+              return;
+            }
             const matches = matchingParts(parts, query);
             if (matches.length !== 1) return;
             event.preventDefault();
@@ -166,8 +196,29 @@ export function PartSearch({
           {groups.length === 0 ? <div className="muted" style={{ padding: 8 }}>没有匹配的配件</div> : null}
           {groups.map((group) => {
             const thumb = group.find((item) => item.image)?.image;
-            const sample = group[0];
+            const sample = preferTemplatePart(group) || group[0];
             const groupPending = group.some((item) => item.id === pendingId);
+            if (byFamily) {
+              return (
+                <button
+                  key={sample.name}
+                  className="part-option part-option-family"
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => confirmFamily(group)}
+                >
+                  <div className="part-thumb">{thumb ? <img src={thumb} alt="" /> : "无图"}</div>
+                  <div style={{ minWidth: 0, flex: 1, textAlign: "left" }}>
+                    <div className="part-option-hd">
+                      <div className="name">
+                        {sample.name} <span className="muted">{group.length > 1 ? `${group.length} 色` : sample.sku}</span>
+                      </div>
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>点选即可关联（颜色在开单/扣料时自动匹配）</div>
+                  </div>
+                </button>
+              );
+            }
             return (
               <div className="part-option" key={sample.name}>
                 <div className="part-thumb">{thumb ? <img src={thumb} alt="" /> : "无图"}</div>

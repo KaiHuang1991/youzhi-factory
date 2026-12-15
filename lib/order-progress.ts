@@ -37,17 +37,9 @@ export type OrderProgressHint = {
 
 function orderBomPartIds(order: SalesOrder, state: PublicState) {
   const ids = new Set<string>();
-  for (const line of order.lines) {
-    const product = state.products.find((item) => item.id === line.productId);
-    for (const link of product?.bom || []) {
-      if (link.partId && link.qty > 0) ids.add(link.partId);
-    }
-  }
-  // 若尚未维护 BOM，退回按缺口汇总的配件，避免完全对不上
-  if (!ids.size) {
-    for (const row of orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks)) {
-      ids.add(row.partId);
-    }
+  // 按实际配件需求（含混装组成色展开）对齐在途 PD，避免只认 BOM 模板色
+  for (const row of orderPartNeeds(order, state.products, state.parts, state.workOrders, state.stocks)) {
+    if (row.partId) ids.add(row.partId);
   }
   return ids;
 }

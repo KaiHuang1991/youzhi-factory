@@ -13,6 +13,7 @@ import {
   shipProgressText,
 } from "./format";
 import { hashPassword, isHashedPassword, verifyPassword } from "./password";
+import { expandLineBomNeeds, isMixColor, normalizeMixColors } from "./mix-color";
 import { issuedCoveredForProduct, linePartsNeedBoxes, scheduleAccepted } from "./schedule-doc";
 import {
   jsonFallbackPath,
@@ -558,9 +559,30 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
     const wh = warehouseOf(db, warehouseId);
     if (wh.kind !== "finished") throw new BizError("销售单请选择成品仓库");
     const old = prior.get(text(raw.id));
+    let mixColors: string[] | undefined;
+    if (isMixColor(variant.color)) {
+      const fromNames = normalizeMixColors(raw.mixColors);
+      const fromLegacy = normalizeMixColors(
+        Array.isArray(raw.mixVariantIds)
+          ? raw.mixVariantIds.map((id: unknown) => product.variants.find((item) => item.id === String(id || ""))?.color || "")
+          : [],
+      );
+      const unique = fromNames.length ? fromNames : fromLegacy;
+      if (unique.length < 2) throw new BizError(`${product.name} 混装请至少勾选 2 种组成颜色`);
+      mixColors = unique;
+    }
     if (old && lineMoved(old)) {
       if (old.productId !== product.id || old.variantId !== variant.id || old.warehouseId !== warehouseId) {
         throw new BizError(`${old.color} 已经排单或送货，不能改产品、颜色或仓库`);
+      }
+      const oldNames = normalizeMixColors(
+        old.mixColors?.length
+          ? old.mixColors
+          : (old.mixVariantIds || []).map((id) => product.variants.find((item) => item.id === id)?.color || ""),
+      );
+      const nextMix = [...(mixColors || [])].sort().join(",");
+      if (oldNames.length && [...oldNames].sort().join(",") !== nextMix) {
+        throw new BizError(`${old.color} 已经排单或送货，不能改混装组成色`);
       }
       // 已分配/入库后仍可改小箱数：下限只卡已送；不自动重分配、不改待入库/占用/本单池
       if (boxCount < old.deliveredQty) {
@@ -569,7 +591,13 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       // 已排单后不允许改单价，避免送货金额与收款对不上
       const nextPrice = scheduleApplied(order.status) ? old.unitPrice : unitPrice;
       kept.add(old.id);
-      return blankLine({ ...old, boxCount, unitPrice: nextPrice, remark: text(raw.remark) });
+      return blankLine({
+        ...old,
+        boxCount,
+        unitPrice: nextPrice,
+        remark: text(raw.remark),
+        mixColors: old.mixColors?.length ? old.mixColors : mixColors || oldNames,
+      });
     }
     // 允许已排单后新增产品行（加货）；新行走后续分配/安排
     return blankLine({
@@ -579,6 +607,7 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       productName: product.name,
       sku: product.sku,
       color: variant.color,
+      mixColors,
       packQty: variant.packQty,
       boxCount,
       unitPrice,
@@ -829,15 +858,19 @@ function saveProductBom(db: DB, user: Actor, payload: Record<string, any>) {
   if (!product) throw new BizError("产品不存在");
   const items = Array.isArray(payload.items) ? payload.items : [];
   const bom: ProductPart[] = [];
-  const seen = new Set<string>();
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
   for (const raw of items) {
     const partId = String(raw?.partId || "");
     if (!partId) continue;
     const qty = int(raw?.qty, "每个成品用量");
     if (qty <= 0) throw new BizError("每个成品用量必须大于 0");
-    if (seen.has(partId)) throw new BizError("同一成品里配件不能重复");
-    seen.add(partId);
-    if (!db.parts.some((item) => item.id === partId)) throw new BizError("配件不存在");
+    if (seenIds.has(partId)) throw new BizError("同一成品里配件不能重复");
+    const part = db.parts.find((item) => item.id === partId);
+    if (!part) throw new BizError("配件不存在");
+    if (seenNames.has(part.name)) throw new BizError(`同名配件「${part.name}」只需关联一次，颜色开单时自动匹配`);
+    seenIds.add(partId);
+    seenNames.add(part.name);
     bom.push({ partId, qty });
   }
   product.bom = bom;
@@ -850,15 +883,8 @@ function schedulePieces(line: OrderLine, produce: number, _reschedule = false) {
 }
 
 function lineBomPiecesNeed(db: DB, line: OrderLine, pieces: number) {
-  const needs = new Map<string, number>();
-  if (pieces <= 0) return needs;
   const product = db.products.find((item) => item.id === line.productId);
-  for (const link of product?.bom || []) {
-    const qty = pieces * Math.max(0, link.qty);
-    if (qty <= 0) continue;
-    needs.set(link.partId, (needs.get(link.partId) || 0) + qty);
-  }
-  return needs;
+  return expandLineBomNeeds(line, product, db.parts, pieces);
 }
 
 function mergePartNeed(into: Map<string, number>, add: Map<string, number>) {
@@ -903,7 +929,7 @@ function allocatePlanForLines(db: DB, order: SalesOrder, lineIds: string[], plan
   for (const [partId, need] of want) {
     let covered = 0;
     for (const productId of productIds) {
-      covered += issuedCoveredForProduct(order, productId, partId, { products: db.products, stocks: db.stocks });
+      covered += issuedCoveredForProduct(order, productId, partId, { products: db.products, parts: db.parts, stocks: db.stocks });
     }
     const gap = Math.max(0, need - covered);
     if (gap > 0) toIssue.set(partId, gap);

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { can, partLabel, productLabel } from "@/lib/format";
+import { can, productLabel } from "@/lib/format";
 import { filtering, queryOf, textHit, unique } from "@/lib/list-filter";
-import type { Part, ProductPart } from "@/lib/types";
+import { isMixColor } from "@/lib/mix-color";
+import type { Part, Product, ProductPart } from "@/lib/types";
 import { uid } from "@/lib/uid";
 import { FilterPanel } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
@@ -14,6 +15,7 @@ import { useStore } from "./shell";
 import { PageHeader } from "./ui";
 
 function BomEditor({
+  product,
   initial,
   parts,
   busy,
@@ -21,6 +23,7 @@ function BomEditor({
   onSave,
   onInvalid,
 }: {
+  product?: Product;
   initial: ProductPart[];
   parts: Part[];
   busy: boolean;
@@ -28,6 +31,7 @@ function BomEditor({
   onSave: (items: { partId: string; qty: number }[]) => Promise<void>;
   onInvalid: (message: string) => void;
 }) {
+  const hasMix = Boolean(product?.variants.some((item) => isMixColor(item.color)));
   const [rows, setRows] = useState<{ key: string; partId: string; qty: string }[]>(
     initial.length ? initial.map((item) => ({ key: item.partId, partId: item.partId, qty: String(item.qty) })) : [{ key: "new", partId: "", qty: "1" }],
   );
@@ -37,8 +41,16 @@ function BomEditor({
       setRows((current) => current.map((item) => (item.key === key ? { ...item, partId: "" } : item)));
       return;
     }
-    if (rows.some((item) => item.key !== key && item.partId === partId)) {
-      onInvalid("这个配件已经选过了，换一个");
+    const picked = parts.find((item) => item.id === partId);
+    if (
+      picked &&
+      rows.some((item) => {
+        if (item.key === key || !item.partId) return false;
+        const other = parts.find((part) => part.id === item.partId);
+        return other?.name === picked.name;
+      })
+    ) {
+      onInvalid("同名配件只需关联一次（颜色开单时自动匹配）");
       return;
     }
     setRows((current) => {
@@ -53,7 +65,7 @@ function BomEditor({
       <div className="card-bd">
         {rows.map((row) => (
           <div className="inline-inputs" key={row.key} style={{ marginBottom: 8, alignItems: "flex-start" }}>
-            <PartSearch parts={parts} partId={row.partId} onChange={(partId) => pickPart(row.key, partId)} />
+            <PartSearch mode="family" parts={parts} partId={row.partId} onChange={(partId) => pickPart(row.key, partId)} />
             <input
               style={{ marginTop: 0, width: 72 }}
               value={row.qty}
@@ -94,8 +106,11 @@ function BomEditor({
                 onInvalid("每个成品用量必须是大于 0 的整数");
                 return;
               }
-              if (new Set(items.map((item) => item.partId)).size !== items.length) {
-                onInvalid("同一成品里配件不能重复");
+              const names = items
+                .map((item) => parts.find((part) => part.id === item.partId)?.name || item.partId)
+                .filter(Boolean);
+              if (new Set(names).size !== names.length) {
+                onInvalid("同一成品里同名配件只能关联一次");
                 return;
               }
               void onSave(items);
@@ -108,8 +123,13 @@ function BomEditor({
           </button>
         </div>
         <p className="muted" style={{ marginTop: 8 }}>
-          搜索配件名称或编码后点选。每个配件只选一次，选完自动多出一行。点「去掉」后保存即可取消关联。
+          搜索配件名称或编码后点选种类即可，无需选颜色。每种配件只关联一次，选完自动多出一行。点「去掉」后保存即可取消关联。
         </p>
+        {hasMix ? (
+          <p className="mix-bom-hint">
+            混装成品：这里只挂配件种类和每个成品用量。开单勾选粉/蓝/绿后，系统按组成色均分并扣同名各色配件库存。
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -239,7 +259,7 @@ export function ProductBomPage() {
                   .map((link) => {
                     const part = state.parts.find((item) => item.id === link.partId);
                     if (!part) return null;
-                    return `${partLabel(part.sku, part.name, part.spec)} ×${link.qty}`;
+                    return `${part.name} ×${link.qty}`;
                   })
                   .filter(Boolean);
                 const open = editingId === product.id;
@@ -277,6 +297,7 @@ export function ProductBomPage() {
             </div>
             <BomEditor
               key={editing.id}
+              product={editing}
               initial={editing.bom || []}
               parts={state.parts}
               busy={busy}

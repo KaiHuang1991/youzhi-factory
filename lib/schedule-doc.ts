@@ -1,6 +1,9 @@
 import { lineUncovered, openForOrderQty } from "./format";
+import { expandLineBomNeeds } from "./mix-color";
 import { ordersMissingBom, waitingPackOrders } from "./part-demand";
 import type { InboundTicket, Part, PartSchedule, Product, SalesOrder, StockRow, WorkOrder } from "./types";
+
+type BomInput = { products: Product[]; parts?: Part[]; stocks?: StockRow[] };
 
 export type ScheduleStage = "pending" | "released" | "await_inbound" | "partial" | "done";
 
@@ -92,7 +95,7 @@ export function orderPartsPendingAllocate(
 }
 
 /** 仍有配件缺口的成品 id（与分配按钮同一套归账） */
-export function productsNeedingAllocate(order: SalesOrder, input: { products: Product[]; stocks: StockRow[] }) {
+export function productsNeedingAllocate(order: SalesOrder, input: BomInput & { stocks: StockRow[] }) {
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const line of order.lines) {
@@ -176,15 +179,12 @@ export function lineKeptBoxes(line: Pick<SalesOrder["lines"][number], "boxCount"
   return Math.min(Math.max(0, line.boxCount - line.deliveredQty), Math.max(0, held));
 }
 
-function bomPiecesFromBoxes(
-  line: SalesOrder["lines"][number],
-  boxes: number,
-  input: { products: Product[] },
-) {
-  const need = new Map<string, number>();
+function bomPiecesFromBoxes(line: SalesOrder["lines"][number], boxes: number, input: BomInput) {
   const pieces = Math.max(0, boxes) * line.packQty;
-  if (pieces <= 0) return need;
+  if (pieces <= 0) return new Map<string, number>();
   const product = input.products.find((item) => item.id === line.productId);
+  if (input.parts?.length) return expandLineBomNeeds(line, product, input.parts, pieces);
+  const need = new Map<string, number>();
   for (const link of product?.bom || []) {
     const qty = pieces * Math.max(0, link.qty);
     if (qty > 0) need.set(link.partId, (need.get(link.partId) || 0) + qty);
@@ -192,35 +192,23 @@ function bomPiecesFromBoxes(
   return need;
 }
 
-function lineOrderBomNeed(
-  line: SalesOrder["lines"][number],
-  input: { products: Product[]; stocks: StockRow[] },
-) {
+function lineOrderBomNeed(line: SalesOrder["lines"][number], input: BomInput & { stocks: StockRow[] }) {
   return bomPiecesFromBoxes(line, linePartsNeedBoxes(line, input.stocks), input);
 }
 
-function lineKeptBomNeed(
-  line: SalesOrder["lines"][number],
-  input: { products: Product[] },
-) {
+function lineKeptBomNeed(line: SalesOrder["lines"][number], input: BomInput) {
   // 归账只认包装路径持有箱，成品占用不占配件已分配
   return bomPiecesFromBoxes(line, linePartsHeldBoxes(line), input);
 }
 
-function productPartNeed(
-  order: SalesOrder,
-  productId: string,
-  partId: string,
-  input: { products: Product[]; stocks?: StockRow[] },
-  mode: "full" | "kept",
-) {
+function productPartNeed(order: SalesOrder, productId: string, partId: string, input: BomInput, mode: "full" | "kept") {
   let need = 0;
   for (const row of order.lines) {
     if (row.productId !== productId) continue;
     if (mode === "kept") {
       need += lineKeptBomNeed(row, input).get(partId) || 0;
     } else {
-      need += lineOrderBomNeed(row, { products: input.products, stocks: input.stocks || [] }).get(partId) || 0;
+      need += lineOrderBomNeed(row, { products: input.products, parts: input.parts, stocks: input.stocks || [] }).get(partId) || 0;
     }
   }
   return need;
@@ -235,7 +223,7 @@ export function issuedCoveredForProduct(
   order: SalesOrder,
   productId: string,
   partId: string,
-  input: { products: Product[]; stocks?: StockRow[] },
+  input: BomInput,
 ) {
   let left = issuedOf(order, partId);
   const productIds: string[] = [];
@@ -267,7 +255,7 @@ export function issuedCoveredForProduct(
   return (keptTake.get(productId) || 0) + (gapTake.get(productId) || 0);
 }
 
-function productBomNeed(order: SalesOrder, productId: string, input: { products: Product[]; stocks: StockRow[] }) {
+function productBomNeed(order: SalesOrder, productId: string, input: BomInput & { stocks: StockRow[] }) {
   const need = new Map<string, number>();
   for (const row of order.lines) {
     if (row.productId !== productId) continue;
