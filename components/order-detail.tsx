@@ -42,7 +42,7 @@ import type { OrderLine, Part, ProductPart, ReturnDisposition, SalesOrder } from
 import { useStore } from "./shell";
 import { ColorDot, Modal, PageHeader, ReasonDialog, Tag } from "./ui";
 import { collectPartNeeds } from "./part-balance";
-import { expandLineBomNeeds, lineMixColors, mixColorLabel } from "@/lib/mix-color";
+import { expandLineBomNeeds, lineMixColors, missingMixPartColorLabels, mixColorLabel } from "@/lib/mix-color";
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { isBuyProduct } from "@/lib/part-demand";
 import { issuedCoveredForProduct, linePartsIssuedForProduce, linePartsNeedBoxes, productsReadyToAllocate } from "@/lib/schedule-doc";
@@ -610,6 +610,14 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
     const avail = stock ? stock.onHand - stock.reserved : 0;
     return { ...line, issued, avail, left: Math.max(0, line.qty - issued) };
   });
+  const missingMixPartColors = [
+    ...new Set(
+      order.lines.flatMap((line) => {
+        const product = state.products.find((item) => item.id === line.productId);
+        return missingMixPartColorLabels(product, state.parts, lineMixColors(line, product));
+      }),
+    ),
+  ];
   const assignLeft = assignNeeds.some((line) => line.left > 0);
   const hasIssuedParts = (order.partIssues || []).some((item) => item.qty > 0);
   const packInboundConfirmed = state.inbounds.some(
@@ -1280,6 +1288,28 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                     );
                   })}
                 </div>
+                {can(role, ["packaging"]) && missingMixPartColors.length > 0 ? (
+                  <div className="mix-bom-hint" style={{ marginBottom: 12 }}>
+                    <div>
+                      本单混装组成色在配件档案中还缺：{missingMixPartColors.join("、")}。可先补进档案（库存 0），再安排生产或分配。
+                    </div>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      type="button"
+                      style={{ marginTop: 8 }}
+                      disabled={busy}
+                      onClick={() =>
+                        act(
+                          "order.ensureMixPartColors",
+                          { id: order.id },
+                          `已补齐 ${missingMixPartColors.length} 项配件颜色`,
+                        )
+                      }
+                    >
+                      补齐到配件档案
+                    </button>
+                  </div>
+                ) : null}
                 {partPlan.products.map((product) => {
                   const buy = isBuyProduct(product);
                   if (buy || bomFor !== product.id) return null;

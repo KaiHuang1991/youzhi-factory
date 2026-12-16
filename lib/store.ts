@@ -14,6 +14,57 @@ import {
 } from "./format";
 import { hashPassword, isHashedPassword, verifyPassword } from "./password";
 import { expandLineBomNeeds, isMixColor, normalizeMixColors } from "./mix-color";
+
+function nextPartSku(db: DB) {
+  let max = 0;
+  for (const part of db.parts) {
+    const match = String(part.sku || "")
+      .trim()
+      .match(/^PJ-(\d+)$/i);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `PJ-${max + 1}`;
+}
+
+/** 开单混装新增颜色时，给物料关联的同名配件档案补齐分色（库存 0），避免排单看不到 */
+function ensureBomPartColors(db: DB, user: Actor, product: Product, colors: string[]) {
+  const wanted = normalizeMixColors(colors);
+  if (!wanted.length || !product.bom?.length) return [] as string[];
+  const familyNames = new Set<string>();
+  for (const link of product.bom) {
+    if (!(link.qty > 0)) continue;
+    const template = db.parts.find((item) => item.id === link.partId);
+    if (template?.name) familyNames.add(template.name);
+  }
+  if (!familyNames.size) return [] as string[];
+  const partsWh = db.warehouses.find((item) => item.kind === "parts");
+  if (!partsWh) throw new BizError("请先配置配件仓库");
+  const created: string[] = [];
+  for (const name of familyNames) {
+    const siblings = db.parts.filter((item) => item.name === name);
+    if (!siblings.length) continue;
+    const sample = siblings[0];
+    for (const color of wanted) {
+      if (siblings.some((item) => item.spec === color)) continue;
+      const sku = nextPartSku(db);
+      const part = {
+        id: uid("pt"),
+        name,
+        sku,
+        spec: color,
+        unit: sample.unit || "个",
+        warehouseId: sample.warehouseId || partsWh.id,
+        stockLower: sample.stockLower || 0,
+        remark: `开单混装自动补色（${user.name}）`,
+        image: sample.image || "",
+      };
+      db.parts.unshift(part);
+      siblings.push(part);
+      created.push(`${name} ${color}`);
+    }
+  }
+  return created;
+}
 import { issuedCoveredForProduct, linePartsNeedBoxes, scheduleAccepted } from "./schedule-doc";
 import {
   jsonFallbackPath,
@@ -625,6 +676,27 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
   if (order.reschedule && orderGap(db, order) <= 0) order.reschedule = false;
   pushEvent(order, user.name, "保存", before === order.status ? "保存订单明细" : `保存订单明细，状态改为${order.status === "partial_delivered" ? "部分交付" : "全部交付"}`);
   return order;
+}
+
+/** 包装：按销售单混装组成色，给物料关联的同名配件补齐档案分色 */
+function ensureOrderMixPartColors(db: DB, user: Actor, orderId: string) {
+  if (!allow(user.activeRole, ["packaging"])) throw new BizError("只有产品包装可以补齐配件颜色");
+  const order = mustOrder(db, orderId);
+  const created: string[] = [];
+  for (const line of order.lines) {
+    const colors = normalizeMixColors(line.mixColors);
+    if (colors.length < 2) continue;
+    const product = db.products.find((item) => item.id === line.productId);
+    if (!product) continue;
+    if (!(product.bom || []).some((link) => link.qty > 0)) {
+      throw new BizError(`${product.name || line.productName} 还没有关联物料，请先到产品物料管理关联配件`);
+    }
+    created.push(...ensureBomPartColors(db, user, product, colors));
+  }
+  const unique = [...new Set(created)];
+  if (!unique.length) throw new BizError("配件档案已有这些组成色，无需再补");
+  pushEvent(order, user.name, "补配件色", `按本单混装组成色写入配件档案：${unique.join("、")}`);
+  return { created: unique };
 }
 
 function submitOrder(db: DB, user: Actor, id: string) {
@@ -4223,6 +4295,9 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "order.submit":
       submitOrder(db, actor, String(payload.id || ""));
+      break;
+    case "order.ensureMixPartColors":
+      result = ensureOrderMixPartColors(db, actor, String(payload.id || ""));
       break;
     case "order.cancel":
       cancelOrder(db, actor, String(payload.id || ""), String(payload.reason || ""));

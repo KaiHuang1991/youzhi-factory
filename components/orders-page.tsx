@@ -7,6 +7,7 @@ import {
   can,
   deliveredAmount,
   fmtTime,
+  orderListTime,
   isOrderUnfinished,
   money,
   orderAmount,
@@ -31,6 +32,8 @@ import { orderProgressHint } from "@/lib/order-progress";
 import { rowClick } from "@/lib/row-click";
 import { FilterPanel, salesFilterFields } from "./filter-panel";
 import { ListFoot, pageOf } from "./list-page";
+import { orderPackStamp } from "@/lib/pack-board";
+import { OrderStamp } from "./order-stamp";
 import { PackBoardCard } from "./pack-board";
 import { useStore } from "./shell";
 import { Empty, PageHeader } from "./ui";
@@ -135,7 +138,13 @@ function OrderTable({
             return (
               <tr key={order.id} className={canPack || stockReady ? "click row-ready" : "click"} {...rowClick(() => router.push(`/orders/${order.id}`))}>
                 <td className="strong">
-                  {order.orderNo}
+                  <span className="order-stamp-row">
+                    {(() => {
+                      const stamp = orderPackStamp(order, state);
+                      return stamp ? <OrderStamp stamp={stamp} /> : null;
+                    })()}
+                    <span>{order.orderNo}</span>
+                  </span>
                   {returned ? (
                     <div className="mz-bad" style={{ fontWeight: 500, fontSize: 12 }}>
                       有退货 {returnedBoxesOf(order)} 箱
@@ -143,7 +152,7 @@ function OrderTable({
                   ) : null}
                 </td>
                 <td>{order.customerName}</td>
-                <td>{order.orderDate}</td>
+                <td>{orderListTime(order)}</td>
                 {showStatus ? <td>{statusCell(order, state)}</td> : null}
                 <td className="num">{money(contract)}</td>
                 <td className="num">{money(sent)}</td>

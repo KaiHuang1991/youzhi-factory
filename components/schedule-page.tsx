@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { can, fmtTime, partAvailOf } from "@/lib/format";
+import { can, fmtTime, orderListTime, partAvailOf } from "@/lib/format";
 import { orderPartNeeds, ordersMissingBom, partShortages, unlinkedBomProducts } from "@/lib/part-demand";
 import { rowClick } from "@/lib/row-click";
 import {
@@ -157,7 +157,7 @@ export function SchedulePage() {
                       <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
                     </td>
                     <td>{order.customerName}</td>
-                    <td>{order.orderDate}</td>
+                    <td>{orderListTime(order)}</td>
                     <td>
                       <Link href={bomHref}>{label}</Link>
                     </td>

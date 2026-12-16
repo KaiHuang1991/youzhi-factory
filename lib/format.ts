@@ -141,6 +141,28 @@ export function fmtTime(iso?: string) {
   }).format(new Date(iso));
 }
 
+/** 精确到秒：2026-12-16 10:41:05 */
+export function fmtDateTime(iso?: string) {
+  if (!iso) return "—";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(iso));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
+/** 销售单列表用：已提交用提交时间，否则创建时间 */
+export function orderListTime(order: { submittedAt?: string; createdAt?: string }) {
+  return fmtDateTime(order.submittedAt || order.createdAt);
+}
+
 export function fmtDay(isoOrDay?: string) {
   if (!isoOrDay) return "—";
   if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDay)) return isoOrDay;

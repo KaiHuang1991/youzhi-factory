@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { money } from "@/lib/format";
-import { isMixColor, lineMixColors, mixVariantOf, MIX_COLOR_PRESETS, normalizeMixColors, solidVariants } from "@/lib/mix-color";
+import { bomArchiveColors, isMixColor, lineMixColors, mixVariantOf, MIX_COLOR_PRESETS, normalizeMixColors, solidVariants } from "@/lib/mix-color";
 import type { Customer, Product } from "@/lib/types";
 import { uid } from "@/lib/uid";
 import { useStore } from "./shell";
@@ -735,39 +735,54 @@ export function OrderForm({
                               </select>
                             ) : null}
                             {mixVar && (mixOnly || showMixPicks || solids.length > 0) ? (
-                              <div className="mix-color-picks" title="勾选本单组成色，按勾选均分件数扣对应配件">
-                                <div className="mix-color-label">{mixOnly ? "组成色（至少勾 2 种）" : "或勾选多种开混装（至少 2 种）"}</div>
-                                <div className="mix-color-list">
-                                  {[...MIX_COLOR_PRESETS, ...line.mixColors.filter((color) => !MIX_COLOR_PRESETS.includes(color))].map((color) => (
-                                    <label key={color} className="mix-color-pick">
-                                      <input
-                                        type="checkbox"
-                                        checked={line.mixColors.includes(color)}
-                                        disabled={locked}
-                                        onChange={() => toggleMixColor(line.key, color, locked)}
-                                      />
-                                      <span>{color}</span>
-                                    </label>
-                                  ))}
-                                </div>
-                                {!locked ? (
-                                  <div className="mix-color-custom">
-                                    <input
-                                      value={line.customColor}
-                                      placeholder="其它颜色"
-                                      onChange={(event) => patch(line.key, { customColor: event.target.value })}
-                                      onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
-                                          addCustomMixColor(line.key, locked);
-                                        }
-                                      }}
-                                    />
-                                    <button className="btn btn-sm" type="button" onClick={() => addCustomMixColor(line.key, locked)}>
-                                      添加
-                                    </button>
-                                  </div>
-                                ) : null}
+                              <div className="mix-color-picks" title="业务按客户要求勾选/添加组成色；配件档案缺色由包装再补">
+                                <div className="mix-color-label">{mixOnly ? "组成色（至少勾 2 种，可自定义）" : "或勾选多种开混装（至少 2 种，可自定义）"}</div>
+                                {(() => {
+                                  const archiveColors = bomArchiveColors(product, state.parts);
+                                  const colorOptions = [
+                                    ...archiveColors,
+                                    ...MIX_COLOR_PRESETS.filter((color) => !archiveColors.includes(color)),
+                                    ...line.mixColors.filter((color) => !archiveColors.includes(color) && !MIX_COLOR_PRESETS.includes(color)),
+                                  ];
+                                  return (
+                                    <>
+                                      <div className="mix-color-list">
+                                        {colorOptions.map((color) => (
+                                          <label key={color} className="mix-color-pick">
+                                            <input
+                                              type="checkbox"
+                                              checked={line.mixColors.includes(color)}
+                                              disabled={locked}
+                                              onChange={() => toggleMixColor(line.key, color, locked)}
+                                            />
+                                            <span>
+                                              {color}
+                                              {archiveColors.includes(color) ? null : <em className="mix-color-new">客户色</em>}
+                                            </span>
+                                          </label>
+                                        ))}
+                                      </div>
+                                      {!locked ? (
+                                        <div className="mix-color-custom">
+                                          <input
+                                            value={line.customColor}
+                                            placeholder="客户要求的其它颜色"
+                                            onChange={(event) => patch(line.key, { customColor: event.target.value })}
+                                            onKeyDown={(event) => {
+                                              if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                addCustomMixColor(line.key, locked);
+                                              }
+                                            }}
+                                          />
+                                          <button className="btn btn-sm" type="button" onClick={() => addCustomMixColor(line.key, locked)}>
+                                            添加并勾选
+                                          </button>
+                                        </div>
+                                      ) : null}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             ) : null}
                             {product && !mixVar && !solids.length ? <span className="muted">请先在产品档案添加颜色</span> : null}

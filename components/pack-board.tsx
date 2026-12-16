@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { can } from "@/lib/format";
-import { buildPackBoardRows } from "@/lib/pack-board";
+import { can, orderListTime } from "@/lib/format";
+import { buildPackBoardRows, packOrderStamp } from "@/lib/pack-board";
 import { ListFoot, pageOf } from "./list-page";
+import { OrderStamp } from "./order-stamp";
 import { useStore } from "./shell";
 import { Empty } from "./ui";
 
@@ -62,10 +63,13 @@ export function PackBoardCard() {
               return (
                 <tr key={order.id} className={canPackNow || allocatedDone || complete ? "row-ready" : undefined}>
                   <td className="strong">
-                    <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
+                    <span className="order-stamp-row">
+                      <OrderStamp stamp={packOrderStamp({ ...row, awaitingInbound: Boolean(order.awaitingInbound) })} />
+                      <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
+                    </span>
                   </td>
                   <td>{order.customerName}</td>
-                  <td>{order.orderDate}</td>
+                  <td>{orderListTime(order)}</td>
                   <td>
                     {canPackNow ? (
                       <>

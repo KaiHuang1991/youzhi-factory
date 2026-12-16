@@ -30,6 +30,58 @@ export function mixVariantOf(product: ProductLike | undefined | null): Variant |
   return product?.variants?.find((item) => isMixColor(item.color));
 }
 
+type BomPartLike = { id: string; name: string; spec: string };
+type BomProductLike = { bom?: { partId: string; qty: number }[] };
+
+/**
+ * 开单混装组成色：以产品物料关联的配件档案为准（同名分色的 spec）。
+ * 不含混装/混色本身，也不含空规格。
+ */
+export function bomArchiveColors(product: BomProductLike | undefined | null, parts: BomPartLike[]): string[] {
+  if (!product?.bom?.length || !parts.length) return [];
+  const familyNames = new Set<string>();
+  for (const link of product.bom) {
+    if (!(link.qty > 0)) continue;
+    const template = parts.find((item) => item.id === link.partId);
+    if (template?.name) familyNames.add(template.name);
+  }
+  if (!familyNames.size) return [];
+  const colors = new Set<string>();
+  for (const part of parts) {
+    if (!familyNames.has(part.name)) continue;
+    const spec = (part.spec || "").trim();
+    if (!spec || isMixColor(spec)) continue;
+    colors.add(spec);
+  }
+  return [...colors].sort((a, b) => a.localeCompare(b, "zh"));
+}
+
+/** 本单混装组成色里，物料关联配件档案尚未建好的「名称+颜色」 */
+export function missingMixPartColorLabels(
+  product: BomProductLike | undefined | null,
+  parts: BomPartLike[],
+  mixColors: string[] | undefined,
+): string[] {
+  const wanted = normalizeMixColors(mixColors);
+  if (!wanted.length || !product?.bom?.length) return [];
+  const familyNames = new Set<string>();
+  for (const link of product.bom) {
+    if (!(link.qty > 0)) continue;
+    const template = parts.find((item) => item.id === link.partId);
+    if (template?.name) familyNames.add(template.name);
+  }
+  const missing: string[] = [];
+  for (const name of familyNames) {
+    const siblings = parts.filter((item) => item.name === name);
+    if (!siblings.length) continue;
+    for (const color of wanted) {
+      if (siblings.some((item) => item.spec === color)) continue;
+      missing.push(`${name} ${color}`);
+    }
+  }
+  return missing;
+}
+
 /** 规范化组成色：去空、去重、排除混色/混装本身 */
 export function normalizeMixColors(colors: unknown): string[] {
   const list = Array.isArray(colors) ? colors : [];
