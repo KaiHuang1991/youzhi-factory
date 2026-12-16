@@ -605,8 +605,10 @@ tbody tr.row-short:hover td { background: #fcdedc; }
 .order-stamp-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .order-stamp {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 3.4em; padding: 3px 5px; border: 2px solid currentColor; border-radius: 3px;
-  font-size: 11px; font-weight: 800; line-height: 1.15; letter-spacing: 0.04em;
+  box-sizing: border-box;
+  width: 4.6em; height: 1.7em; padding: 0;
+  border: 2px solid currentColor; border-radius: 3px;
+  font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: 0.02em;
   transform: rotate(-10deg); white-space: nowrap; flex: none; user-select: none;
   background: rgba(255, 255, 255, 0.88); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
 }

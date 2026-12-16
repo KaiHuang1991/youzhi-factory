@@ -38,10 +38,10 @@ export function PackBoardCard() {
     <div className="card">
       <div className="card-hd">
         <span>
-          待分配 / 可包装订单
+          待处理订单
           {packReadyCount > 0 ? ` · ${packReadyCount} 张可包装` : ""}
           {allocCount > 0 ? ` · ${allocCount} 张可分配` : ""}
-          {shortCount > 0 ? ` · ${shortCount} 张还缺` : ""}
+          {shortCount > 0 ? ` · ${shortCount} 张还缺配件` : ""}
         </span>
       </div>
       <div className="table-wrap">
@@ -79,7 +79,7 @@ export function PackBoardCard() {
                         </div>
                         {gaps.length > 0 ? (
                           <div className="status-dot warn" style={{ marginTop: 4 }} title={gapText(gaps)}>
-                            其余还缺
+                            其余还缺配件
                           </div>
                         ) : null}
                         {!allocatedDone && partialAlloc ? (
@@ -98,13 +98,13 @@ export function PackBoardCard() {
                         </div>
                         {gaps.length > 0 ? (
                           <div className="status-dot warn" style={{ marginTop: 4 }} title={gapText(gaps)}>
-                            其余还缺
+                            其余还缺配件
                           </div>
                         ) : null}
                       </>
                     ) : (
                       <span className="status-dot bad" title={gapText(gaps) || undefined}>
-                        还缺{gaps.length ? ` · ${gaps.length} 项` : ""}
+                        还缺配件{gaps.length ? ` · ${gaps.length} 项` : ""}
                       </span>
                     )}
                   </td>
