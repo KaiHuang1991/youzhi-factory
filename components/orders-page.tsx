@@ -35,6 +35,7 @@ import { ListFoot, pageOf } from "./list-page";
 import { orderPackStamp } from "@/lib/pack-board";
 import { OrderStamp } from "./order-stamp";
 import { PackBoardCard } from "./pack-board";
+import { ReceiptBoardCard } from "./receipt-board";
 import { useStore } from "./shell";
 import { Empty, PageHeader } from "./ui";
 import type { PublicState, SalesOrder } from "@/lib/types";
@@ -206,6 +207,7 @@ export function OrdersPage() {
   const matched = state.orders.filter((order) => salesOrderMatch(order, values) && order.status !== "cancelled");
   // 包装/管理员上方已有「待处理订单」看板，下方只列真正待入库，避免重复
   const packBoardView = role === "packaging" || role === "admin";
+  const salesBoardView = role === "sales";
   const openRows = matched.filter((order) => {
     if (!isOrderUnfinished(order)) return false;
     if (packBoardView) return Boolean(order.awaitingInbound);
@@ -230,7 +232,9 @@ export function OrdersPage() {
         desc={
           packBoardView
             ? "发货进度各部门一致。上方待处理，中间待入库，下方已完成。"
-            : "发货进度各部门一致：列表「发货进度」显示已送箱数（如已送 12/24 箱）。上方未完成、下方已完成；侧栏角标为未完成数量。"
+            : salesBoardView
+              ? "按发货/收款标签查看全部订单；单号左侧印章为订单状态，可在详情登记收款。"
+              : "发货进度各部门一致：列表「发货进度」显示已送箱数（如已送 12/24 箱）。上方未完成、下方已完成；侧栏角标为未完成数量。"
         }
         extra={
           can(role, ["sales"]) ? (
@@ -252,38 +256,44 @@ export function OrdersPage() {
         }}
         onClear={clearFilter}
       />
-      <div className="card">
-        <div className="card-hd">
-          {openTitle} · {openView.total}
-        </div>
-        <OrderTable
-          rows={openView.slice}
-          state={state}
-          showStatus
-          filtered={isFiltering}
-          onClearFilter={clearFilter}
-          emptyText={
-            isFiltering
-              ? `没有符合条件的${openTitle}（筛没了）`
-              : packBoardView
-                ? "当前没有待入库订单"
-                : "当前没有未完成订单"
-          }
-        />
-        <ListFoot total={openView.total} page={openView.current} pages={openView.pages} onPage={setOpenPage} />
-      </div>
-      <div className="card">
-        <div className="card-hd">已完成订单 · {doneView.total}</div>
-        <OrderTable
-          rows={doneView.slice}
-          state={state}
-          showStatus={false}
-          filtered={isFiltering}
-          onClearFilter={clearFilter}
-          emptyText={isFiltering ? "没有符合条件的已完成订单（筛没了）" : "还没有已完成订单"}
-        />
-        <ListFoot total={doneView.total} page={doneView.current} pages={doneView.pages} onPage={setDonePage} />
-      </div>
+      {salesBoardView ? (
+        <ReceiptBoardCard filterValues={values} onClearFilter={clearFilter} />
+      ) : (
+        <>
+          <div className="card">
+            <div className="card-hd">
+              {openTitle} · {openView.total}
+            </div>
+            <OrderTable
+              rows={openView.slice}
+              state={state}
+              showStatus
+              filtered={isFiltering}
+              onClearFilter={clearFilter}
+              emptyText={
+                isFiltering
+                  ? `没有符合条件的${openTitle}（筛没了）`
+                  : packBoardView
+                    ? "当前没有待入库订单"
+                    : "当前没有未完成订单"
+              }
+            />
+            <ListFoot total={openView.total} page={openView.current} pages={openView.pages} onPage={setOpenPage} />
+          </div>
+          <div className="card">
+            <div className="card-hd">已完成订单 · {doneView.total}</div>
+            <OrderTable
+              rows={doneView.slice}
+              state={state}
+              showStatus={false}
+              filtered={isFiltering}
+              onClearFilter={clearFilter}
+              emptyText={isFiltering ? "没有符合条件的已完成订单（筛没了）" : "还没有已完成订单"}
+            />
+            <ListFoot total={doneView.total} page={doneView.current} pages={doneView.pages} onPage={setDonePage} />
+          </div>
+        </>
+      )}
     </div>
   );
 }
