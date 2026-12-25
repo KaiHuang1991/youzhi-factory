@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { cartonVolumeM3, formatVolumeM3 } from "@/lib/carton-volume";
 import { can } from "@/lib/format";
 import { filtering, productMatch, unique } from "@/lib/list-filter";
 import type { Product } from "@/lib/types";
@@ -437,7 +438,10 @@ export function ProductForm({ id }: { id?: string }) {
                     <td>{src ? <img className="product-photo" src={src} alt="" /> : <span className="muted">无图</span>}</td>
                     <td><input aria-label="重量" value={variant.weight} disabled={!editable} onChange={(event) => patch(variant.key, { weight: event.target.value })} /></td>
                     <td><input aria-label="每箱数量" value={variant.packQty} disabled={!editable} onChange={(event) => patch(variant.key, { packQty: event.target.value })} /></td>
-                    <td><input aria-label="外箱尺寸" value={variant.outerSize} disabled={!editable} onChange={(event) => patch(variant.key, { outerSize: event.target.value })} /></td>
+                    <td>
+                      <input aria-label="外箱尺寸" value={variant.outerSize} disabled={!editable} placeholder="长×宽×高cm" onChange={(event) => patch(variant.key, { outerSize: event.target.value })} />
+                      {cartonVolumeM3(variant.outerSize) != null ? <div className="muted">单箱 {formatVolumeM3(cartonVolumeM3(variant.outerSize))}</div> : variant.outerSize ? <div className="muted">按长×宽×高填写</div> : null}
+                    </td>
                     <td className="num">
                       {variant.id ? (
                         <span>{stock ? stock.onHand : 0}<span className="muted"> 占用 {stock?.reserved || 0}</span></span>

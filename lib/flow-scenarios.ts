@@ -84,8 +84,8 @@ export const COMMON_SCENARIOS: { id: string; title: string; lines: string[] }[] 
   },
   {
     id: "S6",
-    title: "收款与关单",
-    lines: ["业务登记收款", "发齐后关闭订单"],
+    title: "收款",
+    lines: ["业务登记收款", "发齐后可继续收款"],
   },
 ];
 
@@ -301,13 +301,10 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
     if (order.status === "fully_delivered" && unpaid) {
       return {
         id: "pay_close",
-        title: "已发齐，待收款/关单",
+        title: "已发齐，待收款",
         short: "待收款",
-        summary: "货已送完。业务可登记收款，收齐后关闭订单。",
-        steps: [
-          { actor: "业务", action: "登记收款" },
-          { actor: "业务", action: "关闭订单" },
-        ],
+        summary: "货已送完。业务可登记收款。",
+        steps: [{ actor: "业务", action: "登记收款" }],
         stepIndex: 0,
         primary: primaryFor(
           role === "sales" || role === "admin"
@@ -318,8 +315,8 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
     }
     return {
       id: "done",
-      title: order.status === "closed" ? "已关闭" : "全部发货",
-      short: order.status === "closed" ? "已关闭" : "已发齐",
+      title: "全部发货",
+      short: "已发齐",
       summary: progress.detail,
       steps: [{ actor: "—", action: "本单主流程已结束" }],
       stepIndex: 0,
@@ -336,7 +333,7 @@ export function resolveOrderScenario(order: SalesOrder, state: PublicState, role
       steps: [
         { actor: "业务", action: "按可出数量申请发货" },
         { actor: "仓库", action: "确认出库" },
-        { actor: "业务", action: "收款 / 关单" },
+        { actor: "业务", action: "登记收款" },
       ],
       stepIndex: 0,
       primary: primaryFor(
@@ -399,7 +396,7 @@ export function roleScenarioCards(state: PublicState): ScenarioCard[] {
       { href: "/orders", label: "草稿 / 退回", hint: "改单或提交给三楼", count: drafts, alert: drafts > 0 },
       { href: "/orders", label: "可申请发货", hint: "按可出箱数提交出库", count: shippable, alert: shippable > 0 },
       { href: "/warehouse/outbound", label: "出库跟进", hint: "看仓库是否已确认", count: pendingOut, alert: pendingOut > 0 },
-      { href: "/receipts", label: "待收款", hint: "登记收款或关单", count: unpaid, alert: unpaid > 0 },
+      { href: "/receipts", label: "待收款", hint: "登记收款", count: unpaid, alert: unpaid > 0 },
     ];
   }
   if (role === "packaging") {

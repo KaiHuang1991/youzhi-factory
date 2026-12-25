@@ -151,7 +151,7 @@ export function ReceiptBoardCard({
               const unpaid = unpaidAmountOf(order);
               const pay = payBucket(order);
               const ship = shipBucket(order);
-              const stamp = salesOrderStamp(order, state);
+              const stamp = order.listStamp || salesOrderStamp(order, state);
               const canCollect = unpaid > 0.001;
               return (
                 <tr key={order.id} className="click" {...rowClick(() => router.push(`/orders/${order.id}`))}>

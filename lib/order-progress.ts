@@ -179,10 +179,10 @@ export function orderProgressHint(order: SalesOrder, state: PublicState): OrderP
 
   if (order.status === "fully_delivered" || order.status === "closed") {
     return {
-      statusLabel,
-      current: order.status === "closed" ? "已关闭" : "全部发货",
-      next: order.status === "closed" ? "—" : "可关闭订单",
-      detail: `当前位置：${statusLabel}。${shipProgressText(order)}。`,
+      statusLabel: order.status === "closed" ? ORDER_STATUS_LABEL.fully_delivered : statusLabel,
+      current: "全部发货",
+      next: "—",
+      detail: `当前位置：全部发货。${shipProgressText(order)}。`,
       relatedScheduleNos: [],
       waitingParts: false,
       lifecycleIndex: 4,

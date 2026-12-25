@@ -32,6 +32,7 @@ const StockPage = lazy(() => import("./warehouse-pages").then((m) => ({ default:
 const ReservationsPage = lazy(() => import("./warehouse-pages").then((m) => ({ default: m.ReservationsPage })));
 const NotificationsPage = lazy(() => import("./notifications-page").then((m) => ({ default: m.NotificationsPage })));
 const ProductBomPage = lazy(() => import("./product-bom-page").then((m) => ({ default: m.ProductBomPage })));
+const ThemeGallery = lazy(() => import("./theme-gallery").then((m) => ({ default: m.ThemeGallery })));
 
 const STATIC: Record<string, string> = {
   "/": "工作台",
@@ -59,6 +60,7 @@ const STATIC: Record<string, string> = {
   "/warehouse/stock": "库存查询",
   "/warehouse/reservations": "占用中",
   "/notifications": "消息",
+  "/themes": "节日主题",
 };
 
 export function tabTitle(href: string, state: PublicState | null) {
@@ -124,6 +126,7 @@ export function WorkspaceView({ href }: { href: string }): ReactNode {
   if (href === "/warehouse/stock") return <StockPage />;
   if (href === "/warehouse/reservations") return <ReservationsPage />;
   if (href === "/notifications") return <NotificationsPage />;
+  if (href === "/themes") return <ThemeGallery />;
   const orderEdit = href.match(/^\/orders\/([^/]+)\/edit$/);
   if (orderEdit) return <OrderDetail id={orderEdit[1]} startEditing />;
   const order = href.match(/^\/orders\/([^/]+)$/);

@@ -232,7 +232,7 @@ async function main() {
   assert(shipProgressText(order) === "已送 5/5 箱", "10.3 进度 5/5");
   assert(shipBucket(order) === "full", "10.4 shipBucket=full");
 
-  // ========== 11. 关闭订单 + 收款 ==========
+  // ========== 11. 收款 ==========
   res = perform(sales.id, "sales", "receipt.create", {
     orderId: draftId,
     amount: orderAmount(order),
@@ -241,8 +241,7 @@ async function main() {
     remark: "结清",
   });
   assert(paidAmountOf(orderOf(res.state, draftId)) > 0, "11.1 收款成功");
-  res = perform(sales.id, "sales", "order.close", { id: draftId });
-  assert(orderOf(res.state, draftId).status === "closed", "11.2 全部发货后可关闭");
+  assert(orderOf(res.state, draftId).status === "fully_delivered", "11.2 发齐后保持全部发货");
 
   // ========== 12. 删除未发货订单释放占用 ==========
   res = perform(sales.id, "sales", "order.save", {

@@ -17,7 +17,6 @@ export function salesOrderStamp(order: SalesOrder, state: PublicState): ListStam
   const pack: PackOrderStamp | null = orderPackStamp(order, state);
   if (pack) return pack;
 
-  if (order.status === "closed") return { key: "done", label: "已关闭" };
   const ship = shipBucket(order);
   if (ship === "full" || ship === "over") return { key: "shipped", label: "已发齐" };
   if (ship === "partial") return { key: "partial", label: "部分发" };

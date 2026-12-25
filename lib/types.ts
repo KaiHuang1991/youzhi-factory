@@ -179,6 +179,8 @@ export interface SalesOrder {
   lines: OrderLine[];
   partIssues?: PartIssue[];
   partMakes?: PartIssue[];
+  /** 列表印章：由服务端按完整配件数据计算，各部门显示一致 */
+  listStamp?: { key: string; label: string };
   events: OrderEvent[];
   rejectedReason?: string;
   rejectedBy?: string;
@@ -410,6 +412,8 @@ export interface DB {
   ledger: LedgerEntry[];
   notifications: Notification[];
   seq: Record<string, Record<string, number>>;
+  /** 节日主题：auto 跟随当天，plain 平时界面，或指定节日 */
+  themeChoice?: string;
 }
 
 export interface SessionUser {

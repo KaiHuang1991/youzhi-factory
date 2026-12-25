@@ -656,12 +656,12 @@ async function main() {
     finish(c, "超发被拦截；按还可送数量申请后可正常出库。", order);
   }
 
-  // ========== 场景 H：收款关单 ==========
+  // ========== 场景 H：收款 ==========
   {
     const c = beginCase(
       "H",
-      "全部发货后收款并关闭",
-      "发齐后登记收款（不超过未收），再关闭订单。",
+      "全部发货后收款",
+      "发齐后登记收款（不超过未收）。",
       "使用场景 G 之后再建一单并走完发货，或独立完整小单。",
     );
     let res = run(c, sales.name, "业务", "开单提交", "绿色 1 箱", () =>
@@ -707,11 +707,7 @@ async function main() {
     const receiptNo = res.result?.receiptNo || "";
     order = orderOf(res.state, orderId);
     step(c, "系统", "—", "已收金额", receiptNo, `paid=${paidAmountOf(order)}`, Math.abs(paidAmountOf(order) - amount) < 0.01);
-    res = run(c, sales.name, "业务", "关闭订单", order.orderNo, () =>
-      perform(sales.id, "sales", "order.close", { id: orderId }),
-    );
-    order = orderOf(res.state, orderId);
-    finish(c, `收款单 ${receiptNo}，订单已关闭。`, order);
+    finish(c, `收款单 ${receiptNo}，订单保持全部发货。`, order);
   }
 
   // ========== 场景 I：外购纯库存 ==========

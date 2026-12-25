@@ -56,6 +56,11 @@ export default function LoginPage() {
       setPending(false);
       return;
     }
+    try {
+      sessionStorage.setItem("yz-holiday-welcome", String(Date.now()));
+    } catch {
+      /* ignore */
+    }
     location.href = "/";
   }
 

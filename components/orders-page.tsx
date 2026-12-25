@@ -141,7 +141,7 @@ function OrderTable({
                 <td className="strong">
                   <span className="order-stamp-row">
                     {(() => {
-                      const stamp = orderPackStamp(order, state);
+                      const stamp = order.listStamp || orderPackStamp(order, state);
                       return stamp ? <OrderStamp stamp={stamp} /> : null;
                     })()}
                     <span>{order.orderNo}</span>

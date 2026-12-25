@@ -7,13 +7,16 @@ import {
   lineUncovered,
   openForOrderQty,
   ORDER_STATUS_LABEL,
-  scheduleApplied,
+  salesCanEditOrder,
   shanghaiDay,
   shanghaiStamp,
   shipProgressText,
 } from "./format";
 import { hashPassword, isHashedPassword, verifyPassword } from "./password";
+import { cartonVolumeM3 } from "./carton-volume";
 import { expandLineBomNeeds, isMixColor, normalizeMixColors } from "./mix-color";
+import { salesOrderStamp } from "./order-list-stamp";
+import { validThemeChoice } from "./holiday";
 
 function nextPartSku(db: DB) {
   let max = 0;
@@ -207,9 +210,32 @@ function normalizeDb(db: DB) {
     order.reschedule = false;
     changed = true;
   }
+  // 关闭订单功能已停用：历史已关闭单回到全部发货
+  for (const order of db.orders) {
+    if (order.status !== "closed") continue;
+    order.status = "fully_delivered";
+    changed = true;
+  }
   if (refreshAllDisplayNames(db)) changed = true;
+  if (!db.themeChoice || !validThemeChoice(db.themeChoice)) {
+    db.themeChoice = "auto";
+    changed = true;
+  }
   if (changed) save(db);
   return db;
+}
+
+export function readThemeChoice() {
+  const choice = readDb().themeChoice || "auto";
+  return validThemeChoice(choice) ? choice : "auto";
+}
+
+function saveThemeChoice(db: DB, user: Actor, payload: Record<string, any>) {
+  if (user.activeRole !== "admin") throw new BizError("只有管理员可以设置节日主题");
+  const choice = text(payload.choice) || "auto";
+  if (!validThemeChoice(choice)) throw new BizError("没有这个节日主题");
+  db.themeChoice = choice;
+  return { choice };
 }
 
 function load(): DB {
@@ -561,6 +587,9 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
   if (payload.id) {
     order = mustOrder(db, String(payload.id));
     assertSalesOwnsOrder(user, order);
+    if (!salesCanEditOrder(order.status)) {
+      throw new BizError("订单已进入包装阶段，不能再修改");
+    }
     for (const line of order.lines) prior.set(line.id, line);
   } else {
     order = {
@@ -604,12 +633,14 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
     if (!variant) throw new BizError(`请为 ${product.name} 选择颜色`);
     const boxCount = int(raw.boxCount, "总箱数");
     if (boxCount <= 0) throw new BizError("总箱数必须大于 0");
+    const old = prior.get(text(raw.id));
+    const packQty = int(raw.packQty ?? old?.packQty ?? variant.packQty, "每箱数量");
+    if (packQty <= 0) throw new BizError("每箱数量必须大于 0");
     const unitPrice = price(raw.unitPrice ?? variant.salePrice, "单价");
     if (unitPrice < 0) throw new BizError("单价不能为负");
     const warehouseId = String(raw.warehouseId || product.warehouseId);
     const wh = warehouseOf(db, warehouseId);
     if (wh.kind !== "finished") throw new BizError("销售单请选择成品仓库");
-    const old = prior.get(text(raw.id));
     let mixColors: string[] | undefined;
     if (isMixColor(variant.color)) {
       const fromNames = normalizeMixColors(raw.mixColors);
@@ -639,18 +670,23 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       if (boxCount < old.deliveredQty) {
         throw new BizError(`${old.color} 箱数不能少于已送 ${old.deliveredQty} 箱`);
       }
-      // 已排单后不允许改单价，避免送货金额与收款对不上
-      const nextPrice = scheduleApplied(order.status) ? old.unitPrice : unitPrice;
+      // 排单后仍允许业务改单价（开单时档案价可能为 0）；已收款不能把合同金额改到已收以下
       kept.add(old.id);
+      const keptSize = text(raw.outerSize) || old.outerSize || variant.outerSize;
+      if (!variant.outerSize && cartonVolumeM3(keptSize)) variant.outerSize = keptSize;
       return blankLine({
         ...old,
         boxCount,
-        unitPrice: nextPrice,
+        packQty,
+        unitPrice,
         remark: text(raw.remark),
+        outerSize: keptSize,
         mixColors: old.mixColors?.length ? old.mixColors : mixColors || oldNames,
       });
     }
     // 允许已排单后新增产品行（加货）；新行走后续分配/安排
+    const outerSize = text(raw.outerSize) || variant.outerSize;
+    if (!variant.outerSize && cartonVolumeM3(outerSize)) variant.outerSize = outerSize;
     return blankLine({
       id: text(raw.id) || uid("l"),
       productId: product.id,
@@ -659,17 +695,22 @@ function saveOrder(db: DB, user: Actor, payload: Record<string, any>) {
       sku: product.sku,
       color: variant.color,
       mixColors,
-      packQty: variant.packQty,
+      packQty,
       boxCount,
       unitPrice,
       weight: variant.weight,
-      outerSize: variant.outerSize,
+      outerSize,
       warehouseId,
       remark: text(raw.remark),
     });
   });
   for (const old of prior.values()) {
     if (lineMoved(old) && !kept.has(old.id)) throw new BizError(`${old.color} 已经有占用或送货，不能删除`);
+  }
+  const contract = Math.round(order.lines.reduce((sum, line) => sum + line.boxCount * line.packQty * line.unitPrice, 0) * 100) / 100;
+  const paid = Math.round((Number(order.paidAmount) || 0) * 100) / 100;
+  if (contract + 0.001 < paid) {
+    throw new BizError(`改价后合同金额 ${contract.toFixed(2)} 元不能低于已收款 ${paid.toFixed(2)} 元`);
   }
   const before = order.status;
   syncDeliveryStatus(order);
@@ -3726,15 +3767,6 @@ function deletePartInbound(db: DB, user: Actor, id: string) {
   notify(db, ["machine", "packaging"], "配件入库删除", `${user.name} 删除了 ${ticket.ticketNo} ${line.name} ${qty}${line.unit}。`, `/parts/inbound`);
 }
 
-function closeOrder(db: DB, user: Actor, id: string) {
-  if (!allow(user.activeRole, ["sales"])) throw new BizError("只有销售可以关闭订单");
-  const order = mustOrder(db, id);
-  assertSalesOwnsOrder(user, order);
-  if (order.status !== "fully_delivered") throw new BizError("全部交付后才能关闭");
-  order.status = "closed";
-  pushEvent(order, user.name, "关闭", "订单关闭");
-}
-
 function pendingOutboundQty(db: DB, orderId: string, lineId: string) {
   let sum = 0;
   for (const ticket of db.outbounds) {
@@ -4109,6 +4141,20 @@ export function toPublic(db: DB, user: User, activeRole: Role): PublicState {
   if (salesScoped) {
     orders = orders.filter((order) => order.creatorId === user.id);
   }
+  // 印章用完整配件/库存计算，避免业务端看不到配件数量时把「待分配」误判成「等待配件」
+  const stampState = {
+    products: db.products,
+    parts: db.parts,
+    stocks: db.stocks,
+    workOrders: db.workOrders,
+    schedules: db.schedules || [],
+    inbounds: db.inbounds,
+    outbounds: db.outbounds,
+  } as PublicState;
+  orders = orders.map((order) => {
+    const full = db.orders.find((item) => item.id === order.id) || order;
+    return { ...order, listStamp: salesOrderStamp(full, stampState) };
+  });
   const ownOrderIds = salesScoped ? new Set(orders.map((order) => order.id)) : null;
   const workOrders = showParts
     ? db.workOrders
@@ -4265,6 +4311,9 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
   let result: Record<string, string> | undefined;
 
   switch (type) {
+    case "theme.save":
+      result = saveThemeChoice(db, actor, payload);
+      break;
     case "user.save":
       result = saveUser(db, actor, payload);
       break;
@@ -4301,9 +4350,6 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       break;
     case "order.cancel":
       cancelOrder(db, actor, String(payload.id || ""), String(payload.reason || ""));
-      break;
-    case "order.close":
-      closeOrder(db, actor, String(payload.id || ""));
       break;
     case "reservation.transfer":
       result = transferReservation(db, actor, payload);
@@ -4475,6 +4521,7 @@ export function perform(userId: string, activeRole: Role, type: string, payload:
       db.ledger = fresh.ledger;
       db.notifications = fresh.notifications;
       db.seq = fresh.seq;
+      db.themeChoice = fresh.themeChoice || "auto";
       break;
     }
     default:

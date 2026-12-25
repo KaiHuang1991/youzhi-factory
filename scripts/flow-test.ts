@@ -1,6 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { cartonVolumeM3, formatVolumeM3, lineVolumeM3 } from "../lib/carton-volume";
 import { shanghaiStamp } from "../lib/format";
 import { rollupWaitingParts } from "../lib/part-demand";
 
@@ -100,6 +101,19 @@ async function main() {
   assert(/^RK\d{12}$/.test(inbound.ticketNo), inbound.ticketNo);
   assert(orderOf(res.state, "o_demo").awaitingInbound, "awaiting badge");
   assert(orderOf(res.state, "o_demo").status === "in_production", "order still in production");
+  await fails(
+    () =>
+      perform(sales.id, "sales", "order.save", {
+        id: "o_demo",
+        customerName: demoOrder.customerName,
+        contact: demoOrder.contact,
+        address: demoOrder.address,
+        orderDate: demoOrder.orderDate,
+        remark: "包装中改单",
+        lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 5, unitPrice: 9, warehouseId: "wh_fg" }],
+      }),
+    "包装阶段",
+  );
 
   const pendingId = inbound.id;
   const lineId = inbound.lines[0].id;
@@ -151,45 +165,23 @@ async function main() {
     orderDate: demoOrder.orderNo.slice(2, 6) + "-" + demoOrder.orderNo.slice(6, 8) + "-" + demoOrder.orderNo.slice(8, 10),
     planDate: "",
   };
-  res = perform(sales.id, "sales", "order.save", {
-    ...edited,
-    remark: "改多一箱",
-    lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 6, unitPrice: 2.8, warehouseId: "wh_fg" }],
-  });
-  order = orderOf(res.state, "o_demo");
-  assert(order.status === "partial_delivered" && order.lines[0].boxCount === 6 && order.lines[0].deliveredQty === 5, "more boxes reopens");
-  // 已送 5 箱后不能改少到 4；已排单后改单价也不再生效（仍用原价）
   await fails(
     () =>
       perform(sales.id, "sales", "order.save", {
         ...edited,
-        remark: "改少箱数",
-        lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 4, unitPrice: 2.8, warehouseId: "wh_fg" }],
+        remark: "包装后改单",
+        lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 6, unitPrice: 3.1, warehouseId: "wh_fg" }],
       }),
-    "不能少于已覆盖",
+    "包装阶段",
   );
-  res = perform(sales.id, "sales", "order.save", {
-    ...edited,
-    remark: "改单价无效",
-    lines: [{ id: "l_demo", productId: "p_ab8005", variantId: "v_ab_mix", boxCount: 6, unitPrice: 3.1, warehouseId: "wh_fg" }],
-  });
-  order = orderOf(res.state, "o_demo");
-  assert(order.lines[0].unitPrice === 2.8 && order.lines[0].boxCount === 6, "price locked after schedule");
-  // 再排单已停用；包装可直接对缺口继续安排包装
+  order = orderOf(getState(sales.id, "sales")!, "o_demo");
+  assert(order.status === "fully_delivered" && order.lines[0].boxCount === 5 && order.lines[0].unitPrice === 2.8, "packaged order stays unchanged");
   await fails(() => perform(sales.id, "sales", "schedule.request", { id: "o_demo" }), "再排单功能已停用");
-  perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 120 });
-  perform(machine.id, "machine", "part.report", { partId: "part_cap", qty: 120 });
-  perform(pack.id, "packaging", "schedule.allocate", { orderId: "o_demo" });
-  res = perform(pack.id, "packaging", "schedule.add", {
-    orderId: "o_demo",
-    lines: [{ lineId: "l_demo", qtyFromStock: 0, qtyToProduce: 1 }],
-  });
-  order = orderOf(res.state, "o_demo");
-  const extraIn = res.state.inbounds.find((item) => item.orderId === "o_demo" && item.status === "pending" && item.source === "pack" && item.lines.some((line) => line.forOrderQty === 1));
-  assert(extraIn, "extra pack inbound");
-  assert(!order.reschedule && order.status === "partial_delivered" && order.lines[0].qtyToProduce === 11 && order.lines[0].deliveredQty === 5 && order.lines[0].qtyFromStock === 2, "added packaging");
-  res = perform(wh.id, "warehouse", "inbound.confirm", { id: extraIn.id });
-  assert(orderOf(res.state, "o_demo").lines[0].orderPool === 1, "extra inbound confirmed");
+
+  assert(Math.abs((cartonVolumeM3("52×38×42cm") || 0) - 0.082992) < 1e-9, "carton cm volume");
+  assert(Math.abs((lineVolumeM3("52×38×42cm", 2) || 0) - 0.165984) < 1e-9, "line volume");
+  assert(formatVolumeM3(0.165984) === "0.166m³", "volume text");
+  assert(Math.abs((cartonVolumeM3("0.52×0.38×0.42m") || 0) - 0.082992) < 1e-9, "carton meter volume");
 
   const pinkBefore = stock(res.state, "v_ab_pink").onHand;
   res = perform(sales.id, "sales", "order.save", {
@@ -203,6 +195,7 @@ async function main() {
     lines: [{ productId: "p_ab8005", variantId: "v_ab_pink", boxCount: 4, unitPrice: 2.8, warehouseId: "wh_fg" }],
   });
   const pinkOrder = orderOf(res.state, res.result!.id);
+  assert(pinkOrder.lines[0].outerSize === "52×38×42cm", "order copies carton size");
   assert(/0002$/.test(pinkOrder.orderNo), pinkOrder.orderNo);
   assert(pinkOrder.status === "pending_schedule", "submitted");
   perform(machine.id, "machine", "part.report", { partId: "part_nipple", qty: 480 });

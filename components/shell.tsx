@@ -480,6 +480,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               ) : null}
+              {state?.me.activeRole === "admin" ? (
+                <button className="btn btn-sm" type="button" onClick={() => openTab("/themes")}>
+                  主题
+                </button>
+              ) : null}
               <button
                 className="btn btn-sm"
                 type="button"

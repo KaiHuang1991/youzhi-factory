@@ -64,7 +64,7 @@ export function PackBoardCard() {
                 <tr key={order.id} className={canPackNow || allocatedDone || complete ? "row-ready" : undefined}>
                   <td className="strong">
                     <span className="order-stamp-row">
-                      <OrderStamp stamp={packOrderStamp({ ...row, awaitingInbound: Boolean(order.awaitingInbound) })} />
+                      <OrderStamp stamp={order.listStamp || packOrderStamp({ ...row, awaitingInbound: Boolean(order.awaitingInbound) })} />
                       <Link href={`/orders/${order.id}`}>{order.orderNo}</Link>
                     </span>
                   </td>

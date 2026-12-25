@@ -32,6 +32,7 @@ import {
   returnedBoxesOf,
   unpaidAmountOf,
   scheduleApplied,
+  salesCanEditOrder,
   shanghaiDay,
   productLabel,
   shipBucket,
@@ -46,6 +47,7 @@ import { expandLineBomNeeds, lineMixColors, missingMixPartColorLabels, mixColorL
 import { orderPartNeeds, rollupWaitingParts } from "@/lib/part-demand";
 import { isBuyProduct } from "@/lib/part-demand";
 import { issuedCoveredForProduct, linePartsIssuedForProduce, linePartsNeedBoxes, productsReadyToAllocate } from "@/lib/schedule-doc";
+import { cartonVolumeM3, formatVolumeM3, lineVolumeM3, orderVolumeM3 } from "@/lib/carton-volume";
 import { ORDER_LIFECYCLE_STEPS, orderProgressHint } from "@/lib/order-progress";
 import { resolveOrderScenario } from "@/lib/flow-scenarios";
 import { uid } from "@/lib/uid";
@@ -338,7 +340,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
 
   if (!state) return null;
   if (!order) return <PageHeader title="没有这张销售单" />;
-  if (editing) {
+  if (editing && salesCanEditOrder(order.status)) {
     return (
       <OrderForm
         id={order.id}
@@ -593,11 +595,12 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
   }
 
   function exportOrder() {
-    const header = ["编号", "产品", "颜色", "箱量", "每箱数量", "总数量", "单价", "金额", "送货数量", "备注"];
+    const header = ["编号", "产品", "颜色", "箱量", "每箱数量", "总数量", "单价", "金额", "外箱尺寸", "体积", "送货数量", "备注"];
     const rows = order.lines.map((line, index) => {
       const product = state.products.find((item) => item.id === line.productId);
       const colorText = mixColorLabel(line.mixColors, line.color, product, line.mixVariantIds);
-      return [index + 1, productLabel(line.sku, line.productName), colorText, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.deliveredQty, line.remark]
+      const volume = lineVolumeM3(line.outerSize, line.boxCount);
+      return [index + 1, productLabel(line.sku, line.productName), colorText, line.boxCount, line.packQty, linePieces(line), line.unitPrice, lineAmount(line), line.outerSize, volume == null ? "" : formatVolumeM3(volume), line.deliveredQty, line.remark]
         .map(csvCell)
         .join(",");
     });
@@ -901,6 +904,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                   <th className="num">单价</th>
                   <th className="num">金额</th>
                   <th>外箱尺寸</th>
+                  <th className="num">体积</th>
                   <th className="num">送货数量</th>
                   <th>仓库</th>
                   {scheduled ? (
@@ -938,6 +942,9 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                       <td className="num">{line.unitPrice.toFixed(2)}</td>
                       <td className="num">{money(lineAmount(line))}</td>
                       <td>{line.outerSize || "—"}</td>
+                      <td className="num" title={cartonVolumeM3(line.outerSize) != null ? `单箱 ${formatVolumeM3(cartonVolumeM3(line.outerSize))} × ${line.boxCount} 箱` : undefined}>
+                        {formatVolumeM3(lineVolumeM3(line.outerSize, line.boxCount))}
+                      </td>
                       <td className="num">
                         {line.deliveredQty}
                         <div className="muted">{line.deliveredQty * line.packQty} 件</div>
@@ -973,7 +980,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={4}>合计　{(order.lines.reduce((sum, line) => sum + (line.weight || 0) * line.boxCount, 0) || 0).toFixed(1)}kg</td>
+                  <td colSpan={4}>合计　{(order.lines.reduce((sum, line) => sum + (line.weight || 0) * line.boxCount, 0) || 0).toFixed(1)}kg　体积 {formatVolumeM3(orderVolumeM3(order.lines))}</td>
                   <td />
                   <td />
                   <td />
@@ -984,6 +991,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
                   <td />
                   <td className="num">{money(orderAmount(order))}</td>
                   <td />
+                  <td className="num">{formatVolumeM3(orderVolumeM3(order.lines))}</td>
                   <td className="num">{order.lines.reduce((sum, line) => sum + line.deliveredQty, 0)}</td>
                   <td />
                   {scheduled ? (
@@ -1861,7 +1869,7 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           <button className="btn" type="button" onClick={exportOrder}>
             导出
           </button>
-          {sales && order.status !== "cancelled" && order.status !== "closed" ? (
+          {sales && salesCanEditOrder(order.status) ? (
             <button className="btn" type="button" onClick={() => setEditing(true)}>
               编辑
             </button>
@@ -1874,11 +1882,6 @@ export function OrderDetail({ id, startEditing = false }: { id: string; startEdi
           <button className="btn" type="button" onClick={() => setTool("buy")}>
             生成采购单
           </button>
-          {sales && order.status === "fully_delivered" ? (
-            <button className="btn" type="button" disabled={busy} onClick={() => act("order.close", { id: order.id }, "订单已关闭")}>
-              关闭订单
-            </button>
-          ) : null}
           <button className="btn btn-primary" type="button" onClick={() => window.print()}>
             打印(F8)
           </button>
@@ -2174,11 +2177,15 @@ function orderText(order: SalesOrder, products: { id: string; variants: { id: st
     .map((line, index) => {
       const product = products.find((item) => item.id === line.productId);
       const color = mixColorLabel(line.mixColors, line.color, product, line.mixVariantIds);
-      return `${index + 1}. ${productLabel(line.sku, line.productName)} ${color} ${line.boxCount}箱 × ${line.packQty}`;
+      const volume = lineVolumeM3(line.outerSize, line.boxCount);
+      const size = line.outerSize ? ` ${line.outerSize}` : "";
+      const vol = volume == null ? "" : ` ${formatVolumeM3(volume)}`;
+      return `${index + 1}. ${productLabel(line.sku, line.productName)} ${color} ${line.boxCount}箱 × ${line.packQty}${size}${vol}`;
     })
     .join("\n");
   const link = `${location.origin}/orders/${order.id}`;
-  return `销售单 ${order.orderNo}\n客户：${order.customerName}\n地址：${order.address || "—"}\n合同金额：${money(orderAmount(order))}\n${lines}\n${link}`;
+  const volume = orderVolumeM3(order.lines);
+  return `销售单 ${order.orderNo}\n客户：${order.customerName}\n地址：${order.address || "—"}\n合同金额：${money(orderAmount(order))}${volume == null ? "" : `\n体积：${formatVolumeM3(volume)}`}\n${lines}\n${link}`;
 }
 
 function csvCell(value: string | number) {

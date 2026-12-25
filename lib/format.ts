@@ -42,6 +42,7 @@ export const NAV_EMOJI: Record<string, string> = {
   "/customers": "👤",
   "/receipts": "💰",
   "/users": "🔑",
+  "/themes": "🎨",
   "/products": "📦",
   "/products/bom": "🔗",
   "/schedule": "📋",
@@ -298,6 +299,11 @@ export function scheduleApplied(status: OrderStatus) {
   return !["draft", "pending_schedule", "schedule_rejected", "cancelled"].includes(status);
 }
 
+/** 业务员可改单：草稿、待三楼、已退回。包装已安排后不能再改。 */
+export function salesCanEditOrder(status: OrderStatus) {
+  return status === "draft" || status === "pending_schedule" || status === "schedule_rejected";
+}
+
 export function lineShippable(line: OrderLine) {
   const demandLeft = line.boxCount - line.deliveredQty;
   const ready = line.reservedRemaining + line.orderPool;
@@ -343,7 +349,7 @@ export function ordersReadyForSales(
 /** 未完成订单：未取消，且尚未全部送货/结案 */
 export function isOrderUnfinished(order: SalesOrder) {
   if (order.status === "cancelled") return false;
-  const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || (order.status === "closed" && shipBucket(order) !== "partial");
+  const settled = shipBucket(order) === "full" || shipBucket(order) === "over" || order.status === "closed";
   return !settled;
 }
 
@@ -533,6 +539,7 @@ export function navFor(role: Role): NavItem[] {
       }
     }
     merged.push({ href: "/users", label: "账号管理", group: "系统" });
+    merged.push({ href: "/themes", label: "节日主题", group: "系统" });
     return merged;
   }
   return NAV[role];
